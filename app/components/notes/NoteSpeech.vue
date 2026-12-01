@@ -50,6 +50,18 @@ const previews = ref<string[]>([]) // first words of every block, shown while dr
 const loopA = ref<number | null>(null) // 1-based block numbers, same as blockNow
 const loopB = ref<number | null>(null)
 const loopOn = computed(() => loopA.value !== null && loopB.value !== null)
+const chapters = ref<{ block: number; title: string }[]>([])
+const rangeFrom = ref<number | null>(null)
+const rangeTo = ref<number | null>(null)
+const rangeOn = computed(() => rangeFrom.value !== null && rangeTo.value !== null)
+const draftA = ref<number | null>(null)
+const draftB = ref<number | null>(null)
+const rangeOpen = ref(false)
+const rangeEndBlock = computed(() => {
+  if (rangeTo.value === null) return -1
+  const nextChapter = chapters.value[rangeTo.value + 1]
+  return nextChapter ? nextChapter.block - 1 : blockTotal.value - 1
+})
 let wasPlaying = false // was it playing when the drag started?
 let freshStart = false // the position changed while paused: resuming must start from the new block
 
@@ -64,13 +76,16 @@ const loopHelp = computed(() => {
     return `Điểm A: đoạn ${loopA.value}. Tua đến đoạn cuối cần lặp rồi chọn B trong menu ⋯`
   return ''
 })
+const rangeHelp = computed(() =>
+  rangeOn.value ? `Đang lặp chương ${rangeFrom.value! + 1} → ${rangeTo.value! + 1}` : '',
+)
 
 // What the small bubble above the player says: the block under the thumb while dragging,
 // otherwise a warning (for example the silent switch), otherwise the loop help
 const status = computed(() =>
   scrubbing.value
     ? `${blockNow.value}/${blockTotal.value} · ${previews.value[blockNow.value - 1] ?? ''}`
-    : hint.value || loopHelp.value,
+    : hint.value || loopHelp.value || rangeHelp.value,
 )
 
 // Fill of the bar up to the thumb, and the position of the loop segment under it.
@@ -230,6 +245,12 @@ function nextIndex(j: number) {
     if (cur && cur.block + 1 === loopB.value && (!nx || nx.block + 1 > loopB.value!))
       return Math.max(firstIndexOfBlock(loopA.value!), 0)
   }
+  if (rangeOn.value && !loopOn.value) {
+    const cur = queue[j]
+    const nx = queue[next]
+    if (cur && cur.block <= rangeEndBlock.value && (!nx || nx.block > rangeEndBlock.value))
+      return Math.max(firstIndexOfBlock(chapters.value[rangeFrom.value!].block + 1), 0)
+  }
   return next
 }
 
@@ -359,9 +380,19 @@ function setupMediaSession() {
 function start() {
   loadVoices() // refresh the list right inside the tap
   queue = collect()
+  chapters.value = []
+  rangeFrom.value = rangeTo.value = null
+  draftA.value = draftB.value = null
+  rangeOpen.value = false
   if (!queue.length) return
   hint.value = ''
   blockTotal.value = queue.at(-1)!.block + 1
+  const chapterBlocks = new Set<number>()
+  chapters.value = queue.flatMap((chunk) => {
+    if (chunk.el.tagName !== 'H2' || chapterBlocks.has(chunk.block)) return []
+    chapterBlocks.add(chunk.block)
+    return [{ block: chunk.block, title: chunk.el.textContent?.trim() ?? '' }]
+  })
   // first words of every block, for the preview bubble while dragging
   const firsts: string[] = []
   for (const c of queue) if (firsts[c.block] === undefined) firsts[c.block] = c.text
@@ -410,6 +441,10 @@ function stop() {
   state.value = 'idle'
   scrubbing.value = false
   loopA.value = loopB.value = null
+  chapters.value = []
+  rangeFrom.value = rangeTo.value = null
+  draftA.value = draftB.value = null
+  rangeOpen.value = false
   highlight(null)
   if ('mediaSession' in navigator) navigator.mediaSession.metadata = null
 }
@@ -470,6 +505,36 @@ function cycleLoop() {
   if (b < a) [a, b] = [b, a]
   loopA.value = a
   loopB.value = b // the same block twice loops that single block
+}
+
+function selectChapter(index: number) {
+  if (draftA.value === null || draftB.value !== null) {
+    draftA.value = index
+    draftB.value = null
+    return
+  }
+  let a = draftA.value
+  let b = index
+  if (b < a) [a, b] = [b, a]
+  draftA.value = a
+  draftB.value = b
+}
+
+function applyChapterRange() {
+  const from = draftA.value
+  const to = draftB.value
+  if (from === null || to === null) return
+  rangeFrom.value = from
+  rangeTo.value = to
+  rangeOpen.value = false
+  menuOpen.value = false
+  if (loopOn.value) loopA.value = loopB.value = null
+  speakAt(firstIndexOfBlock(chapters.value[from].block + 1))
+}
+
+function clearChapterRange() {
+  rangeFrom.value = rangeTo.value = null
+  draftA.value = draftB.value = null
 }
 
 // Speed applies at once to neural audio; the built-in voice restarts the current piece
@@ -575,7 +640,7 @@ onBeforeUnmount(() => {
         <!-- Menu: voice, A-B loop, previous / next block -->
         <div
           v-if="menuOpen"
-          class="absolute bottom-full right-0 mb-2 w-64 rounded-xl border border-white/10 bg-neutral-900/95 p-2 text-sm text-white shadow-xl backdrop-blur"
+          class="absolute bottom-full right-0 mb-2 max-h-[calc(100vh-7rem)] w-64 overflow-y-auto rounded-xl border border-white/10 bg-neutral-900/95 p-2 text-sm text-white shadow-xl backdrop-blur"
         >
           <div class="px-2 pb-1 pt-1 text-xs uppercase tracking-wide text-white/50">Giọng đọc</div>
           <div class="flex gap-1 px-1">
@@ -639,6 +704,69 @@ onBeforeUnmount(() => {
               {{ loopLabel }}
             </span>
           </button>
+
+          <template v-if="chapters.length >= 2">
+            <div class="my-2 border-t border-white/10" />
+            <button
+              type="button"
+              class="flex w-full cursor-pointer items-center justify-between rounded-lg px-2 py-2 text-left hover:bg-white/10"
+              :aria-label="rangeOn ? 'Xoá lặp theo chương' : 'Chọn chương A và B để lặp'"
+              @click="rangeOn ? clearChapterRange() : (rangeOpen = !rangeOpen)"
+            >
+              <span>Lặp theo chương</span>
+              <span
+                class="text-xs tabular-nums"
+                :class="rangeOn ? 'text-sky-300' : 'text-white/50'"
+              >
+                {{ rangeOn ? `${rangeFrom! + 1}–${rangeTo! + 1} · Tắt` : 'Chọn A → B' }}
+              </span>
+            </button>
+            <div v-if="rangeOpen" class="px-1 pb-1">
+              <div class="max-h-[min(14rem,30vh)] overflow-y-auto rounded-lg bg-white/5 p-1">
+                <button
+                  v-for="(chapter, i) in chapters"
+                  :key="chapter.block"
+                  type="button"
+                  class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs hover:bg-white/10"
+                  :aria-label="`Chọn chương ${i + 1}: ${chapter.title}`"
+                  @click="selectChapter(i)"
+                >
+                  <span class="min-w-0 flex-1 truncate">{{ i + 1 }}. {{ chapter.title }}</span>
+                  <span
+                    v-if="draftA === i"
+                    class="rounded bg-purple-500/30 px-1.5 py-0.5 text-[10px] text-purple-200"
+                  >
+                    A
+                  </span>
+                  <span
+                    v-if="draftB === i"
+                    class="rounded bg-purple-500/30 px-1.5 py-0.5 text-[10px] text-purple-200"
+                  >
+                    B
+                  </span>
+                </button>
+              </div>
+              <div class="mt-1 flex gap-1">
+                <button
+                  type="button"
+                  class="flex-1 cursor-pointer rounded-lg bg-purple-600 px-2 py-1.5 text-xs hover:bg-purple-500 disabled:cursor-not-allowed disabled:opacity-40"
+                  aria-label="Bắt đầu lặp từ chương A đến chương B"
+                  :disabled="draftA === null || draftB === null"
+                  @click="applyChapterRange"
+                >
+                  Lặp A → B
+                </button>
+                <button
+                  type="button"
+                  class="cursor-pointer rounded-lg bg-white/10 px-3 py-1.5 text-xs hover:bg-white/20"
+                  aria-label="Xoá lựa chọn lặp theo chương"
+                  @click="clearChapterRange"
+                >
+                  Xoá
+                </button>
+              </div>
+            </div>
+          </template>
 
           <div class="my-2 border-t border-white/10" />
           <div class="flex gap-1 px-1">
@@ -730,6 +858,7 @@ onBeforeUnmount(() => {
               v-if="loopA !== null"
               class="absolute right-1 top-1 size-2 rounded-full bg-purple-400"
             />
+            <span v-if="rangeOn" class="absolute bottom-1 right-1 size-2 rounded-full bg-sky-400" />
           </button>
 
           <!-- Stop: a small badge on the corner, like in the reference -->
