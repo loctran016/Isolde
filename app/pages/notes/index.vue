@@ -23,6 +23,9 @@ useHead({
 definePageMeta({ title: island.pageTitle, titleIcon: island.titleIcon })
 
 const { data: nav } = await useNotesNav()
+const { data: books } = await useAsyncData('note-books', () =>
+  $fetch<Array<{ title: string; path: string }>>('/api/content/books'),
+)
 
 const breakpoints = useBreakpoints(breakpointsTailwind)
 const isLg = breakpoints.greaterOrEqual('xl')
@@ -84,21 +87,42 @@ function togglePin(path: string) {
     : [...pinned.value, path]
 }
 
-const allPages = computed(() =>
-  (nav.value?.[0]?.children ?? []).flatMap((folder) =>
+type NoteCard = {
+  path: string
+  title: string
+  description?: string
+  subject: string
+  topic: string
+  icon: string
+  searchKey: string
+}
+
+const allPages = computed<NoteCard[]>(() => [
+  ...(nav.value?.[0]?.children ?? []).flatMap((folder) =>
     (folder.children ?? []).flatMap((subfolder) =>
-      (subfolder.children ?? []).map((page) => ({
-        folder,
-        subfolder,
-        page,
-        subject: label(folder, 0) ?? '',
-        topic: label(subfolder, 1) ?? '',
-        icon: noteSubject[folder.title] ?? 'i-healthicons:medicines-24px',
-        searchKey: normalize(label(page) ?? ''),
-      })),
+      (subfolder.children ?? []).map((page) => {
+        const title = label(page) ?? page.title
+        return {
+          path: page.path,
+          title,
+          description: page.description,
+          subject: label(folder, 0) ?? '',
+          topic: label(subfolder, 1) ?? '',
+          icon: noteSubject[folder.title] ?? 'i-healthicons:medicines-24px',
+          searchKey: normalize(title),
+        }
+      }),
     ),
   ),
-)
+  ...(books.value ?? []).map((book) => ({
+    path: book.path,
+    title: book.title,
+    subject: 'Sách',
+    topic: 'Tủ sách',
+    icon: 'i-solar:book-bookmark-minimalistic-line-duotone',
+    searchKey: normalize(book.title),
+  })),
+])
 
 const subjects = computed(() => {
   const counts = new Map<string, number>()
@@ -107,9 +131,7 @@ const subjects = computed(() => {
 })
 
 // Count only pins that still exist (a renamed or deleted note won't inflate it)
-const todoCount = computed(
-  () => allPages.value.filter((p) => pinOrder.value.has(p.page.path)).length,
-)
+const todoCount = computed(() => allPages.value.filter((p) => pinOrder.value.has(p.path)).length)
 
 // ---- Filter pills: two brick-like rows that scroll sideways together; the arrow shows all ----
 type Pill = { key: string; kind: 'all' | 'todo' | 'subject'; label: string; count: number }
@@ -224,11 +246,11 @@ const filteredPages = computed(() => {
   )
   const order = pinOrder.value
   const pinnedFirst = matches
-    .filter((p) => order.has(p.page.path))
-    .sort((a, b) => (order.get(a.page.path) ?? 0) - (order.get(b.page.path) ?? 0))
+    .filter((p) => order.has(p.path))
+    .sort((a, b) => (order.get(a.path) ?? 0) - (order.get(b.path) ?? 0))
 
   if (onlyTodo.value) return pinnedFirst
-  return [...pinnedFirst, ...matches.filter((p) => !order.has(p.page.path))]
+  return [...pinnedFirst, ...matches.filter((p) => !order.has(p.path))]
 })
 
 const pagedPages = computed(() => {
@@ -296,14 +318,22 @@ watch([selectedSubject, search, onlyTodo], () => {
                 type="button"
                 class="inline-flex items-center gap-1 px-3 py-1 rounded-full text-sm border transition-colors cursor-pointer whitespace-nowrap"
                 :class="
-                  isActive(p)
-                    ? 'bg-purple-600 border-purple-600 text-white'
-                    : 'border-purple-300/50 hover:bg-purple-500/20'
+                  p.label === 'Sách'
+                    ? isActive(p)
+                      ? 'bg-pink-600 border-pink-600 text-white'
+                      : 'border-pink-300/50 hover:bg-pink-500/20'
+                    : isActive(p)
+                      ? 'bg-purple-600 border-purple-600 text-white'
+                      : 'border-purple-300/50 hover:bg-purple-500/20'
                 "
                 :data-active="isActive(p)"
                 @click="pickPill(p)"
               >
                 <span v-if="p.kind === 'todo'" class="i-solar:pin-bold" />
+                <span
+                  v-else-if="p.label === 'Sách'"
+                  class="i-solar:book-bookmark-minimalistic-line-duotone"
+                />
                 {{ p.label }}
                 <span class="opacity-70">{{ p.count }}</span>
               </button>
@@ -333,16 +363,16 @@ watch([selectedSubject, search, onlyTodo], () => {
         class="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 items-stretch w-full gap-3"
       >
         <li
-          v-for="{ page, subject, topic, icon } in pagedPages"
-          :key="page.path"
+          v-for="{ path, title, description, subject, topic, icon } in pagedPages"
+          :key="path"
           class="group relative rounded-lg border bg-purple-50/25 dark:bg-purple-950/40 hover:bg-purple-50/40 dark:hover:bg-purple-900/40 transition-colors duration-200"
           :class="
-            pinOrder.has(page.path)
+            pinOrder.has(path)
               ? 'border-purple-400/60'
               : 'border-purple-300/20 hover:border-purple-300/50'
           "
         >
-          <NuxtLink :to="page.path" class="flex flex-col gap-3 h-full p-4">
+          <NuxtLink :to="path" class="flex flex-col gap-3 h-full p-4">
             <!-- Eyebrow: subject · topic -->
             <div
               class="flex items-center gap-2 pr-12 text-xs text-purple-600 dark:text-purple-300 font-head"
@@ -359,12 +389,12 @@ watch([selectedSubject, search, onlyTodo], () => {
             <h3
               class="text-sm md:text-base font-bold leading-snug group-hover:underline underline-offset-4 decoration-purple-400/60"
             >
-              {{ label(page) }}
+              {{ title }}
             </h3>
 
             <!-- Description (only if the note has one) -->
-            <p v-if="page.description" class="text-xs opacity-70 line-clamp-2">
-              {{ page.description }}
+            <p v-if="description" class="text-xs opacity-70 line-clamp-2">
+              {{ description }}
             </p>
 
             <!-- Footer arrow -->
@@ -378,18 +408,18 @@ watch([selectedSubject, search, onlyTodo], () => {
             type="button"
             class="absolute top-2 right-2 z-10 flex items-center gap-1 rounded-full px-2 py-1 text-xs transition-opacity"
             :class="
-              pinOrder.has(page.path)
+              pinOrder.has(path)
                 ? 'text-pink-600 dark:text-pink-300'
                 : 'opacity-50 hover:opacity-100'
             "
-            :aria-pressed="pinOrder.has(page.path)"
-            :aria-label="pinOrder.has(page.path) ? 'Bỏ ghim' : 'Ghim để ôn'"
-            @click="togglePin(page.path)"
+            :aria-pressed="pinOrder.has(path)"
+            :aria-label="pinOrder.has(path) ? 'Bỏ ghim' : 'Ghim để ôn'"
+            @click="togglePin(path)"
           >
-            <span v-if="pinOrder.has(page.path)" class="font-bold tabular-nums">
-              {{ (pinOrder.get(page.path) ?? 0) + 1 }}
+            <span v-if="pinOrder.has(path)" class="font-bold tabular-nums">
+              {{ (pinOrder.get(path) ?? 0) + 1 }}
             </span>
-            <span :class="pinOrder.has(page.path) ? 'i-solar:pin-bold' : 'i-solar:pin-linear'" />
+            <span :class="pinOrder.has(path) ? 'i-solar:pin-bold' : 'i-solar:pin-linear'" />
           </button>
         </li>
       </ul>

@@ -43,16 +43,34 @@ const plugins = [multimdTable(), mermaid()]
 
 const route = useRoute()
 const path = route.path.replace(/\/+$/, '') || '/'
-const { data: page, error } = await useAsyncData(path, () => clientContent.get(path))
+const decodedPath = (() => {
+  try {
+    return decodeURIComponent(path)
+  } catch {
+    return path
+  }
+})()
+const isBookPage = decodedPath.startsWith('/notes/Sách/')
+const { data: page, error } = await useAsyncData(path, () =>
+  isBookPage
+    ? $fetch<Awaited<ReturnType<typeof clientContent.get>>>('/api/content/book-page', {
+        query: { path },
+      })
+    : clientContent.get(path),
+)
 const island = getIsland('/notes')!
 
 // Strip "1." / "2." ordering prefixes (leaves "1.5 mg" and "1.2.x" alone)
 // const pageTitles = page.value.meta.stem.split('/').map((s) => s.replace(/^\d+\.(?=\D)\s*/, ''))
 
 // Browser tab title: "Suy tim | Notes Island" (the note's own description is used when it has one)
-const pageTitles = page.value.meta.stem.split('/').map((s) => s.replace(/^\d+\.(?=\D)\s*/, ''))
+const pageTitles = [
+  ...(isBookPage ? ['Sách'] : []),
+  ...page.value.meta.stem.split('/').map((s) => s.replace(/^\d+\.(?=\D)\s*/, '')),
+]
 
-const noteTitle = pageTitles[2] || island.pageTitle
+const titleIndex = isBookPage ? pageTitles.length - 1 : 2
+const noteTitle = pageTitles[titleIndex] || island.pageTitle
 useHead({
   title: `${noteTitle} | ${island.pageTitle}`,
   meta: [{ name: 'description', content: page.value.data?.description || island.description }],
@@ -264,7 +282,9 @@ const rewriteImgs = (nodes: any[]) => {
       const raw = (props.src || props.alt || '').trim()
       if (raw && !/^(https?:)?\/\/|^data:|^\//.test(raw)) {
         const key = `${noteDir}/${decodeURIComponent(raw)}`
-        props.src = '/media/' + key.split('/').slice(1).map(encodeURIComponent).join('/')
+        props.src = isBookPage
+          ? `/api/content/book-media?path=${encodeURIComponent(key)}`
+          : '/media/' + key.split('/').slice(1).map(encodeURIComponent).join('/')
         // props.src = '/api/content/media/' + key.split('/').map(encodeURIComponent).join('/')
         // This come from /api/content/media/, others related code is still there, including addServeHandler and media()
       }
@@ -516,7 +536,7 @@ useNoteLanding()
       </div>
     </div>
 
-    <h1>{{ pageTitles[2] }}</h1>
+    <h1>{{ pageTitles[titleIndex] }}</h1>
 
     <details
       v-if="tocLinks.length"
