@@ -23,8 +23,10 @@ useHead({
 definePageMeta({ title: island.pageTitle, titleIcon: island.titleIcon })
 
 const { data: nav } = await useNotesNav()
-const { data: books } = await useAsyncData('note-books', () =>
-  $fetch<Array<{ title: string; path: string }>>('/api/content/books'),
+const { data: books, execute: loadBooks, status, error } = await useAsyncData(
+  'note-books',
+  () => $fetch<Array<{ title: string; path: string }>>('/api/content/books'),
+  { immediate: false },
 )
 
 const breakpoints = useBreakpoints(breakpointsTailwind)
@@ -97,8 +99,8 @@ type NoteCard = {
   searchKey: string
 }
 
-const allPages = computed<NoteCard[]>(() => [
-  ...(nav.value?.[0]?.children ?? []).flatMap((folder) =>
+const notePages = computed<NoteCard[]>(() =>
+  (nav.value?.[0]?.children ?? []).flatMap((folder) =>
     (folder.children ?? []).flatMap((subfolder) =>
       (subfolder.children ?? []).map((page) => {
         const title = label(page) ?? page.title
@@ -114,7 +116,10 @@ const allPages = computed<NoteCard[]>(() => [
       }),
     ),
   ),
-  ...(books.value ?? []).map((book) => ({
+)
+
+const bookPages = computed<NoteCard[]>(() =>
+  (books.value ?? []).map((book) => ({
     path: book.path,
     title: book.title,
     subject: 'Sách',
@@ -122,22 +127,30 @@ const allPages = computed<NoteCard[]>(() => [
     icon: 'i-solar:book-bookmark-minimalistic-line-duotone',
     searchKey: normalize(book.title),
   })),
-])
+)
 
 const subjects = computed(() => {
   const counts = new Map<string, number>()
-  for (const p of allPages.value) counts.set(p.subject, (counts.get(p.subject) ?? 0) + 1)
-  return [...counts].map(([name, count]) => ({ name, count }))
+  for (const p of notePages.value) counts.set(p.subject, (counts.get(p.subject) ?? 0) + 1)
+  return [
+    ...[...counts].map(([name, count]) => ({ name, count })),
+    { name: 'Sách', count: books.value ? bookPages.value.length : null },
+  ]
 })
 
 // Count only pins that still exist (a renamed or deleted note won't inflate it)
-const todoCount = computed(() => allPages.value.filter((p) => pinOrder.value.has(p.path)).length)
+const todoCount = computed(() => notePages.value.filter((p) => pinOrder.value.has(p.path)).length)
 
 // ---- Filter pills: two brick-like rows that scroll sideways together; the arrow shows all ----
-type Pill = { key: string; kind: 'all' | 'todo' | 'subject'; label: string; count: number }
+type Pill = {
+  key: string
+  kind: 'all' | 'todo' | 'subject'
+  label: string
+  count: number | null
+}
 
 const pills = computed<Pill[]>(() => [
-  { key: 'all', kind: 'all', label: 'Tất cả', count: allPages.value.length },
+  { key: 'all', kind: 'all', label: 'Tất cả', count: notePages.value.length },
   { key: 'todo', kind: 'todo', label: 'Chưa ôn', count: todoCount.value },
   ...subjects.value.map((s) => ({
     key: s.name,
@@ -151,7 +164,7 @@ const pillsExpanded = ref(false)
 
 // Rough width of a pill from its text, only used to balance the two rows
 const pillWidth = (p: Pill) =>
-  44 + (p.label.length + String(p.count).length) * 7.5 + (p.kind === 'todo' ? 18 : 0)
+  44 + (p.label.length + String(p.count ?? '').length) * 7.5 + (p.kind === 'todo' ? 18 : 0)
 
 // Two rows: each pill goes to the row that is shorter so far, so both rows end at about the same
 // place and the pills keep their own widths. Expanded: one list that wraps by itself.
@@ -178,8 +191,13 @@ function pickPill(p: Pill) {
   if (p.kind === 'all') {
     selectedSubject.value = 'all'
     onlyTodo.value = false
-  } else if (p.kind === 'todo') onlyTodo.value = !onlyTodo.value
-  else selectedSubject.value = p.label
+  } else if (p.kind === 'todo') {
+    selectedSubject.value = 'all'
+    onlyTodo.value = !onlyTodo.value
+  } else {
+    selectedSubject.value = p.label
+    onlyTodo.value = false
+  }
 }
 
 const pillsEl = ref<HTMLElement>()
@@ -232,6 +250,7 @@ watch(() => route.query.subject, applyQuery) // e.g. the notes icon in the heade
 
 // Keep the address in step with the chosen pill, so Back, Reload and shared links keep the filter
 watch(selectedSubject, (s) => {
+  if (s === 'Sách' && !books.value) void loadBooks()
   const current = typeof route.query.subject === 'string' ? route.query.subject : 'all'
   if (s === current) return
   router.replace({ query: { ...route.query, subject: s === 'all' ? undefined : s } })
@@ -239,7 +258,8 @@ watch(selectedSubject, (s) => {
 
 const filteredPages = computed(() => {
   const q = normalize(search.value)
-  const matches = allPages.value.filter(
+  const source = selectedSubject.value === 'Sách' ? bookPages.value : notePages.value
+  const matches = source.filter(
     (p) =>
       (selectedSubject.value === 'all' || p.subject === selectedSubject.value) &&
       (!q || p.searchKey.includes(q)),
@@ -335,7 +355,7 @@ watch([selectedSubject, search, onlyTodo], () => {
                   class="i-solar:book-bookmark-minimalistic-line-duotone"
                 />
                 {{ p.label }}
-                <span class="opacity-70">{{ p.count }}</span>
+                <span v-if="p.count !== null" class="opacity-70">{{ p.count }}</span>
               </button>
             </div>
           </div>
@@ -405,6 +425,7 @@ watch([selectedSubject, search, onlyTodo], () => {
 
           <!-- Pin (a sibling of the link, so it never triggers navigation) -->
           <button
+            v-if="subject !== 'Sách'"
             type="button"
             class="absolute top-2 right-2 z-10 flex items-center gap-1 rounded-full px-2 py-1 text-xs transition-opacity"
             :class="
@@ -425,7 +446,19 @@ watch([selectedSubject, search, onlyTodo], () => {
       </ul>
 
       <p v-if="!filteredPages.length" class="text-center opacity-60 py-8">
-        <template v-if="search"> Không tìm thấy ghi chú nào cho “{{ search }}”. </template>
+        <template v-if="selectedSubject === 'Sách' && status === 'pending'">
+          Đang tải sách…
+        </template>
+        <template v-else-if="selectedSubject === 'Sách' && (status === 'error' || error)">
+          Không tải được danh sách sách.
+          <button type="button" class="underline cursor-pointer" @click="loadBooks()">
+            Thử lại
+          </button>
+        </template>
+        <template v-else-if="selectedSubject === 'Sách' && status === 'success' && !bookPages.length">
+          Chưa có sách nào.
+        </template>
+        <template v-else-if="search"> Không tìm thấy ghi chú nào cho “{{ search }}”. </template>
         <template v-else-if="onlyTodo">
           Chưa ghim ghi chú nào. Bấm biểu tượng ghim trên thẻ để thêm vào danh sách ôn.
         </template>

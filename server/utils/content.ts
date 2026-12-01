@@ -31,7 +31,12 @@ const createMarkdownPlugins = () => [mermaid(), toc(), multiMDTable()]
 const booksDirectory = resolve(process.cwd(), 'content', 'Sách')
 const MAX_ENTRIES = 8
 const MAX_BYTES = 64 * 1024 * 1024
-type BookSearchIndex = { stamp: string; text: string; estimatedBytes: number }
+type BookSearchIndex = {
+  stamp: string
+  text: string
+  normalizedText: string
+  estimatedBytes: number
+}
 const bookSearchCache = new Map<string, BookSearchIndex>()
 const bookSearchBuilds = new Map<string, { stamp: string; promise: Promise<BookSearchIndex | null> }>()
 let bookSearchCacheBytes = 0
@@ -143,11 +148,13 @@ async function getOrBuildBookSearchIndex(
     const page = await bookContent.get(path, { fresh: true })
     if (!page) return null
     const text = textFromNodes(page.nodes)
+    const normalizedText = normalizeSearchText(text)
     const index = {
       stamp,
       text,
-      // Approximate string memory as two bytes per UTF-16 code unit; this excludes object overhead.
-      estimatedBytes: text.length * 2,
+      normalizedText,
+      // Approximate both strings at two bytes per UTF-16 code unit; this excludes object overhead.
+      estimatedBytes: (text.length + normalizedText.length) * 2,
     }
     cacheBookSearchIndex(path, index)
     return index
@@ -170,7 +177,7 @@ function normalizeSearchText(value: string) {
 
 async function findFirstMarkdown(directory: string): Promise<string | undefined> {
   const entries = await readdir(directory, { withFileTypes: true })
-  entries.sort((a, b) => a.name.localeCompare(b.name))
+  entries.sort((a, b) => a.name.localeCompare(b.name, 'vi', { numeric: true }))
   for (const entry of entries) {
     const path = resolve(directory, entry.name)
     if (entry.isFile() && entry.name.endsWith('.md')) return path
@@ -206,7 +213,7 @@ export const content = comarkContent({
 content.addServeHandler('books', async () => {
   try {
     const entries = await readdir(booksDirectory, { withFileTypes: true })
-    entries.sort((a, b) => a.name.localeCompare(b.name))
+    entries.sort((a, b) => a.name.localeCompare(b.name, 'vi', { numeric: true }))
     const books: { title: string; path: string }[] = []
     for (const entry of entries) {
       if (!entry.isDirectory()) continue
@@ -251,11 +258,9 @@ content.addServeHandler('book-search', async (request) => {
   if (!cached) return new Response('Book page not found', { status: 404 })
 
   const terms = normalizeSearchText(query).split(/\s+/).filter(Boolean)
-  const normalizedText = normalizeSearchText(cached.text)
-  if (!terms.every((term) => normalizedText.includes(term))) return Response.json([])
+  if (!terms.every((term) => cached.normalizedText.includes(term))) return Response.json([])
 
-  const firstTerm = query.split(/\s+/)[0]?.toLowerCase() ?? ''
-  const matchAt = cached.text.toLowerCase().indexOf(firstTerm)
+  const matchAt = cached.normalizedText.indexOf(terms[0])
   const start = matchAt < 0 ? 0 : Math.max(0, matchAt - 100)
   const snippet = cached.text.slice(start, start + 320)
   const title =
