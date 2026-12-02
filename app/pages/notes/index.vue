@@ -23,9 +23,14 @@ useHead({
 definePageMeta({ title: island.pageTitle, titleIcon: island.titleIcon })
 
 const { data: nav } = await useNotesNav()
-const { data: books, execute: loadBooks, status, error } = await useAsyncData(
+const {
+  data: books,
+  execute: loadBooks,
+  status,
+  error,
+} = await useAsyncData(
   'note-books',
-  () => $fetch<Array<{ title: string; path: string }>>('/api/content/books'),
+  () => $fetch<Array<{ title: string; category: string; path: string }>>('/api/content/books'),
   { immediate: false },
 )
 
@@ -36,6 +41,7 @@ const isLg = breakpoints.greaterOrEqual('xl')
 const itemsPerPage = computed(() => (isLg.value ? 16 : 12))
 const currentPage = ref(1)
 const selectedSubject = ref('all')
+const selectedBookCategory = ref('all')
 const onlyTodo = ref(false)
 const search = ref('')
 
@@ -123,10 +129,16 @@ const bookPages = computed<NoteCard[]>(() =>
     path: book.path,
     title: book.title,
     subject: 'Sách',
-    topic: 'Tủ sách',
+    topic: book.category,
     icon: 'i-solar:book-bookmark-minimalistic-line-duotone',
-    searchKey: normalize(book.title),
+    searchKey: normalize(`${book.title} ${book.category}`),
   })),
+)
+
+const bookCategories = computed(() =>
+  [...new Set(bookPages.value.map((book) => book.topic))].sort((a, b) =>
+    a.localeCompare(b, 'vi', { numeric: true }),
+  ),
 )
 
 const subjects = computed(() => {
@@ -251,6 +263,7 @@ watch(() => route.query.subject, applyQuery) // e.g. the notes icon in the heade
 // Keep the address in step with the chosen pill, so Back, Reload and shared links keep the filter
 watch(selectedSubject, (s) => {
   if (s === 'Sách' && !books.value) void loadBooks()
+  if (s !== 'Sách') selectedBookCategory.value = 'all'
   const current = typeof route.query.subject === 'string' ? route.query.subject : 'all'
   if (s === current) return
   router.replace({ query: { ...route.query, subject: s === 'all' ? undefined : s } })
@@ -262,6 +275,9 @@ const filteredPages = computed(() => {
   const matches = source.filter(
     (p) =>
       (selectedSubject.value === 'all' || p.subject === selectedSubject.value) &&
+      (selectedSubject.value !== 'Sách' ||
+        selectedBookCategory.value === 'all' ||
+        p.topic === selectedBookCategory.value) &&
       (!q || p.searchKey.includes(q)),
   )
   const order = pinOrder.value
@@ -278,7 +294,7 @@ const pagedPages = computed(() => {
   return filteredPages.value.slice(start, start + itemsPerPage.value)
 })
 
-watch([selectedSubject, search, onlyTodo], () => {
+watch([selectedSubject, selectedBookCategory, search, onlyTodo], () => {
   currentPage.value = 1
 })
 </script>
@@ -374,6 +390,23 @@ watch([selectedSubject, search, onlyTodo], () => {
             class="i-solar:alt-arrow-down-linear block transition-transform duration-200"
             :class="pillsExpanded ? 'rotate-180' : ''"
           />
+        </button>
+      </div>
+
+      <div v-if="selectedSubject === 'Sách'" class="flex flex-wrap gap-1.5">
+        <button
+          v-for="category in ['all', ...bookCategories]"
+          :key="category"
+          type="button"
+          class="rounded-full border px-2.5 py-1 text-xs transition-colors cursor-pointer"
+          :class="
+            selectedBookCategory === category
+              ? 'bg-pink-600 border-pink-600 text-white'
+              : 'border-pink-300/50 hover:bg-pink-500/20'
+          "
+          @click="selectedBookCategory = category"
+        >
+          {{ category === 'all' ? 'Tất cả nhóm' : category }}
         </button>
       </div>
 

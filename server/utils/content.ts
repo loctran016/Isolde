@@ -128,8 +128,16 @@ function normalizeBookPath(value: string) {
   const parts = normalized.split('/')
   if (parts.slice(1).some((part) => !part || part === '.' || part === '..' || /[\\\0]/.test(part)))
     return null
-  if (parts.length < 5) return null
+  if (parts.length !== 5) return null
   return normalized.replace(/\.md$/i, '')
+}
+
+function isBookPathRequest(value: string) {
+  try {
+    return decodeURIComponent(value).normalize('NFC').startsWith('/notes/Sách/')
+  } catch {
+    return value.normalize('NFC').startsWith('/notes/Sách/')
+  }
 }
 
 function bookContentKey(path: string) {
@@ -145,20 +153,20 @@ function bookFilePath(path: string) {
   return filePath
 }
 
-async function bookFileStat(path: string) {
+async function bookFileStat(path: string): Promise<{ stamp: string } | null> {
   const filePath = bookFilePath(path)
   if (!filePath) return null
   if (import.meta.dev) {
     try {
       const info = await stat(filePath)
-      return info.isFile() ? { mtimeMs: info.mtimeMs, size: info.size } : null
+      return info.isFile() ? { stamp: `${info.mtimeMs}:${info.size}` } : null
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null
       throw err
     }
   }
   const keyMap = await getBookAssetKeyMap()
-  return keyMap.has(normalizeAssetPath(filePath)) ? { mtimeMs: 0, size: 0 } : null
+  return keyMap.has(normalizeAssetPath(filePath)) ? { stamp: 'production' } : null
 }
 
 function textFromNodes(nodes: unknown): string {
@@ -244,34 +252,45 @@ function normalizeSearchText(value: string) {
     .replace(/đ/g, 'd')
 }
 
-async function findFirstMarkdown(directory: string): Promise<string | undefined> {
-  const entries = await readdir(directory, { withFileTypes: true })
-  entries.sort((a, b) => a.name.localeCompare(b.name, 'vi', { numeric: true }))
-  for (const entry of entries) {
-    const path = resolve(directory, entry.name)
-    if (entry.isFile() && entry.name.endsWith('.md')) return path
-    if (entry.isDirectory()) {
-      const nested = await findFirstMarkdown(path)
-      if (nested) return nested
-    }
-  }
-}
-
 async function listLocalBooks() {
   const entries = await readdir(booksDirectory, { withFileTypes: true })
   entries.sort((a, b) => a.name.localeCompare(b.name, 'vi', { numeric: true }))
-  const books: { title: string; path: string }[] = []
+  const books: { title: string; category: string; path: string }[] = []
   for (const entry of entries) {
-    if (!entry.isDirectory()) continue
-    const firstFile = await findFirstMarkdown(resolve(booksDirectory, entry.name))
-    if (!firstFile) continue
-    const file = relative(booksDirectory, firstFile)
-    books.push({
-      title: entry.name.normalize('NFC'),
-      path: `/notes/Sách/${file.replace(/\.md$/i, '').split(sep).join('/').normalize('NFC')}`,
-    })
+    if (entry.isFile() && /\.md$/i.test(entry.name)) {
+      console.warn(`[books] bỏ qua sách không có nhóm: content/Sách/${entry.name}`)
+    }
   }
-  return books
+  for (const entry of entries) {
+    if (!entry.isDirectory() || entry.name.startsWith('.')) continue
+    const category = entry.name.normalize('NFC')
+    const files = await readdir(resolve(booksDirectory, entry.name), { withFileTypes: true })
+    files.sort((a, b) => a.name.localeCompare(b.name, 'vi', { numeric: true }))
+    for (const file of files) {
+      if (
+        !file.isFile() ||
+        !/\.md$/i.test(file.name) ||
+        file.name.startsWith('.') ||
+        /(?:~|\.tmp|\.temp|\.swp|\.swo)$/i.test(file.name)
+      ) {
+        continue
+      }
+      const title = file.name
+        .replace(/\.md$/i, '')
+        .replace(/^\d+\.(?=\D)\s*/, '')
+        .normalize('NFC')
+      books.push({
+        title,
+        category,
+        path: `/notes/Sách/${category}/${file.name.replace(/\.md$/i, '').normalize('NFC')}`,
+      })
+    }
+  }
+  return books.sort(
+    (a, b) =>
+      a.category.localeCompare(b.category, 'vi', { numeric: true }) ||
+      a.title.localeCompare(b.title, 'vi', { numeric: true }),
+  )
 }
 
 export const content = comarkContent({
@@ -352,8 +371,7 @@ content.addServeHandler('book-search', async (request) => {
 
   const info = await bookFileStat(path)
   if (!info) return new Response('Book page not found', { status: 404 })
-  const stamp = import.meta.dev ? `${info.mtimeMs}:${info.size}` : `size:${info.size}`
-  const cached = await getOrBuildBookSearchIndex(path, stamp)
+  const cached = await getOrBuildBookSearchIndex(path, info.stamp)
   if (!cached) return new Response('Book page not found', { status: 404 })
 
   const terms = normalizeSearchText(query).split(/\s+/).filter(Boolean)
@@ -406,7 +424,7 @@ content.addServeHandler('pdf', async (request) => {
   const url = new URL(request.url)
   const rawPath = url.searchParams.get('path') ?? ''
   const bookPath = normalizeBookPath(rawPath)
-  if (decodePath(rawPath)?.startsWith('/notes/Sách/') && !bookPath)
+  if (isBookPathRequest(rawPath) && !bookPath)
     return new Response('Invalid book path', { status: 400 })
   const instance = bookPath ? bookContent : content
   const path = bookPath ? bookContentKey(bookPath) : rawPath
