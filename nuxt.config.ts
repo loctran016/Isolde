@@ -2,6 +2,54 @@
 
 import { content } from './server/utils/content'
 import { fileURLToPath } from 'node:url'
+import { mkdir, readdir, writeFile } from 'node:fs/promises'
+import { relative, resolve, sep } from 'node:path'
+
+async function writeBookManifest() {
+  const contentDirectory = fileURLToPath(new URL('./content/', import.meta.url))
+  const booksDirectory = fileURLToPath(new URL('./content/Sách/', import.meta.url))
+
+  async function findFirstMarkdown(directory: string): Promise<string | undefined> {
+    const entries = await readdir(directory, { withFileTypes: true })
+    entries.sort((a, b) => a.name.localeCompare(b.name, 'vi', { numeric: true }))
+    for (const entry of entries) {
+      if (entry.name.startsWith('.') || /(?:~|\.tmp|\.temp|\.swp|\.swo)$/i.test(entry.name)) continue
+      const path = resolve(directory, entry.name)
+      if (entry.isFile() && entry.name.endsWith('.md')) return path
+      if (entry.isDirectory()) {
+        const nested = await findFirstMarkdown(path)
+        if (nested) return nested
+      }
+    }
+  }
+
+  const entries = await readdir(contentDirectory, { withFileTypes: true })
+  const booksEntry = entries.find(
+    (entry) => entry.isDirectory() && entry.name.normalize('NFC') === 'Sách',
+  )
+  const sourceDirectory = booksEntry ? resolve(contentDirectory, booksEntry.name) : booksDirectory
+  const directories = await readdir(sourceDirectory, { withFileTypes: true })
+  directories.sort((a, b) => a.name.localeCompare(b.name, 'vi', { numeric: true }))
+  const books: { title: string; path: string }[] = []
+  for (const entry of directories) {
+    if (!entry.isDirectory() || entry.name.startsWith('.')) continue
+    const firstFile = await findFirstMarkdown(resolve(sourceDirectory, entry.name))
+    if (!firstFile) continue
+    const file = relative(sourceDirectory, firstFile)
+    books.push({
+      title: entry.name.normalize('NFC'),
+      path: `/notes/Sách/${file.replace(/\.md$/i, '').split(sep).join('/').normalize('NFC')}`,
+    })
+  }
+
+  if (books.length === 0 && (process.env.VERCEL || process.env.CI)) {
+    throw new Error('No books found in content/Sách; refusing to build an empty book manifest')
+  }
+
+  const manifestDirectory = fileURLToPath(new URL('./.nuxt/generated-book-assets/', import.meta.url))
+  await mkdir(manifestDirectory, { recursive: true })
+  await writeFile(resolve(manifestDirectory, 'book-manifest.json'), JSON.stringify(books))
+}
 
 export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
@@ -39,7 +87,32 @@ export default defineNuxtConfig({
     serverAssets: [
       { baseName: 'comark', dir: fileURLToPath(new URL('./.content', import.meta.url)) },
       // raw .md + images, bundled into the Vercel function (used by the PDF export)
-      { baseName: 'notes-raw', dir: fileURLToPath(new URL('./content', import.meta.url)) },
+      {
+        baseName: 'notes-raw',
+        dir: fileURLToPath(new URL('./content', import.meta.url)),
+        ignore: ['Sách/**', 'Sa\u0301ch/**'],
+      },
+      {
+        baseName: 'notes-books',
+        dir: fileURLToPath(new URL('./content/Sách', import.meta.url)),
+        pattern:
+          '**/*.{md,MD,png,PNG,jpg,JPG,jpeg,JPEG,gif,GIF,webp,WEBP,avif,AVIF,svg,SVG,ico,ICO,bmp,BMP,mp4,MP4,webm,WEBM,ogg,OGG,mp3,MP3,wav,WAV,aac,AAC,pdf,PDF}',
+        ignore: [
+          '**/.DS_Store',
+          '**/._*',
+          '**/*~',
+          '**/*.tmp',
+          '**/*.temp',
+          '**/*.swp',
+          '**/*.swo',
+          '**/.#*',
+        ],
+      },
+      {
+        baseName: 'notes-books-manifest',
+        dir: fileURLToPath(new URL('./.nuxt/generated-book-assets/', import.meta.url)),
+        pattern: 'book-manifest.json',
+      },
       // TTF fonts with Vietnamese glyphs for the PDF export (put them in server/assets/fonts/)
       {
         baseName: 'pdf-fonts',
@@ -193,6 +266,7 @@ export default defineNuxtConfig({
     },
   ],
   hooks: {
+    'nitro:build:before': writeBookManifest,
     'prerender:routes': async (ctx) => {
       const pages = await content.list()
       for (const page of pages) {

@@ -28,7 +28,66 @@ const multiMDTable = defineComarkPlugin(() => ({
 }))
 
 const createMarkdownPlugins = () => [mermaid(), toc(), multiMDTable()]
-const booksDirectory = resolve(process.cwd(), 'content', 'Sách')
+const booksDirectory = import.meta.dev ? resolve(process.cwd(), 'content', 'Sách') : ''
+const bookAssetName = 'assets:notes-books'
+const bookAssetStorage = async () => {
+  const { useStorage } = await import('nitropack/runtime')
+  return useStorage(bookAssetName)
+}
+const normalizeAssetPath = (key: string) =>
+  key.replaceAll('\\', '/').replaceAll(':', '/').replace(/^\/+/, '').normalize('NFC')
+
+let bookAssetKeyMapPromise: Promise<Map<string, string>> | undefined
+
+async function getBookAssetKeyMap() {
+  if (!bookAssetKeyMapPromise) {
+    bookAssetKeyMapPromise = bookAssetStorage()
+      .then(async (storage) => {
+        const keys = await storage.getKeys()
+        return new Map(keys.map((key) => [normalizeAssetPath(key), key]))
+      })
+      .catch((error) => {
+        bookAssetKeyMapPromise = undefined
+        throw error
+      })
+  }
+  return bookAssetKeyMapPromise
+}
+
+async function findBookAssetKey(path: string) {
+  const [storage, keyMap] = await Promise.all([bookAssetStorage(), getBookAssetKeyMap()])
+  return {
+    storage,
+    key: keyMap.get(normalizeAssetPath(path)),
+  }
+}
+
+async function getBookAsset(path: string, raw = false): Promise<unknown> {
+  const { storage, key } = await findBookAssetKey(path)
+  if (!key) return null
+  return raw ? storage.getItemRaw(key) : storage.getItem(key)
+}
+
+function bookStorageSource() {
+  return {
+    prefix: '/notes/Sách',
+    async keys() {
+      return [...(await getBookAssetKeyMap()).keys()]
+    },
+    async getItem(path: string) {
+      const value = await getBookAsset(path)
+      if (typeof value === 'string') return value
+      if (value instanceof Uint8Array) return new TextDecoder().decode(value)
+      if (value instanceof ArrayBuffer) return new TextDecoder().decode(value)
+      if (value == null) throw new Error(`Book asset not found: ${path}`)
+      return String(value)
+    },
+    async getItemRaw(path: string) {
+      return getBookAsset(path, true)
+    },
+  }
+}
+
 const MAX_ENTRIES = 8
 const MAX_BYTES = 64 * 1024 * 1024
 type BookSearchIndex = {
@@ -42,9 +101,9 @@ const bookSearchBuilds = new Map<string, { stamp: string; promise: Promise<BookS
 let bookSearchCacheBytes = 0
 
 const bookContent = comarkContent('books', {
-  source: fs('./content/Sách', { prefix: '/notes/Sách' }),
+  source: import.meta.dev ? fs('./content/Sách', { prefix: '/notes/Sách' }) : bookStorageSource(),
   markdown: { plugins: createMarkdownPlugins() },
-  plugins: [media(), pdf({ prefix: 'notes', assets: 'assets:notes-raw' })],
+  plugins: [media(), pdf({ prefix: 'notes/Sách', assets: bookAssetName })],
 })
 
 function decodePath(value: string) {
@@ -64,16 +123,22 @@ function decodePath(value: string) {
 
 function normalizeBookPath(value: string) {
   const path = decodePath(value)
-  if (!path?.startsWith('/notes/Sách/')) return null
-  const parts = path.split('/')
+  const normalized = path?.normalize('NFC')
+  if (!normalized?.startsWith('/notes/Sách/')) return null
+  const parts = normalized.split('/')
   if (parts.slice(1).some((part) => !part || part === '.' || part === '..' || /[\\\0]/.test(part)))
     return null
   if (parts.length < 5) return null
-  return path.replace(/\.md$/i, '')
+  return normalized.replace(/\.md$/i, '')
+}
+
+function bookContentKey(path: string) {
+  return `books/${path.slice('/notes/Sách/'.length)}.md`
 }
 
 function bookFilePath(path: string) {
   const relativePath = path.slice('/notes/Sách/'.length).replace(/\.md$/i, '')
+  if (!import.meta.dev) return `${relativePath}.md`
   const filePath = resolve(booksDirectory, ...relativePath.split('/')) + '.md'
   const fromRoot = relative(booksDirectory, filePath)
   if (fromRoot === '..' || fromRoot.startsWith(`..${sep}`)) return null
@@ -83,13 +148,17 @@ function bookFilePath(path: string) {
 async function bookFileStat(path: string) {
   const filePath = bookFilePath(path)
   if (!filePath) return null
-  try {
-    const info = await stat(filePath)
-    return info.isFile() ? info : null
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null
-    throw err
+  if (import.meta.dev) {
+    try {
+      const info = await stat(filePath)
+      return info.isFile() ? { mtimeMs: info.mtimeMs, size: info.size } : null
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null
+      throw err
+    }
   }
+  const keyMap = await getBookAssetKeyMap()
+  return keyMap.has(normalizeAssetPath(filePath)) ? { mtimeMs: 0, size: 0 } : null
 }
 
 function textFromNodes(nodes: unknown): string {
@@ -145,7 +214,7 @@ async function getOrBuildBookSearchIndex(
   }
 
   const promise = (async () => {
-    const page = await bookContent.get(path, { fresh: true })
+    const page = await bookContent.get(bookContentKey(path), { fresh: true })
     if (!page) return null
     const text = textFromNodes(page.nodes)
     const normalizedText = normalizeSearchText(text)
@@ -188,6 +257,23 @@ async function findFirstMarkdown(directory: string): Promise<string | undefined>
   }
 }
 
+async function listLocalBooks() {
+  const entries = await readdir(booksDirectory, { withFileTypes: true })
+  entries.sort((a, b) => a.name.localeCompare(b.name, 'vi', { numeric: true }))
+  const books: { title: string; path: string }[] = []
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue
+    const firstFile = await findFirstMarkdown(resolve(booksDirectory, entry.name))
+    if (!firstFile) continue
+    const file = relative(booksDirectory, firstFile)
+    books.push({
+      title: entry.name.normalize('NFC'),
+      path: `/notes/Sách/${file.replace(/\.md$/i, '').split(sep).join('/').normalize('NFC')}`,
+    })
+  }
+  return books
+}
+
 export const content = comarkContent({
   source: withSnapshot(
     fs('./content', { prefix: '/notes', exclude: ['Sách/**'] }),
@@ -212,22 +298,35 @@ export const content = comarkContent({
 
 content.addServeHandler('books', async () => {
   try {
-    const entries = await readdir(booksDirectory, { withFileTypes: true })
-    entries.sort((a, b) => a.name.localeCompare(b.name, 'vi', { numeric: true }))
-    const books: { title: string; path: string }[] = []
-    for (const entry of entries) {
-      if (!entry.isDirectory()) continue
-      const firstFile = await findFirstMarkdown(resolve(booksDirectory, entry.name))
-      if (!firstFile) continue
-      const file = relative(booksDirectory, firstFile)
-      books.push({
-        title: entry.name,
-        path: `/notes/Sách/${file.replace(/\.md$/i, '').split(sep).join('/')}`,
-      })
+    if (import.meta.dev) return Response.json(await listLocalBooks())
+
+    const manifestKey = 'book-manifest.json'
+    const manifest = await import('nitropack/runtime').then(({ useStorage }) =>
+      useStorage('assets:notes-books-manifest').getItem(manifestKey),
+    )
+    const books = typeof manifest === 'string' ? JSON.parse(manifest) : manifest
+    if (!Array.isArray(books)) {
+      throw new Error(`Missing or invalid assets:notes-books-manifest:${manifestKey}`)
+    }
+    if (books.length === 0) {
+      console.warn(
+        `[books] production manifest is empty; tried assets:notes-books-manifest:${manifestKey}`,
+      )
     }
     return Response.json(books)
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return Response.json([])
+    if (import.meta.dev && (err as NodeJS.ErrnoException).code === 'ENOENT')
+      return Response.json([])
+    if (!import.meta.dev) {
+      console.warn(
+        '[books] production manifest unavailable at assets:notes-books-manifest:book-manifest.json',
+        err,
+      )
+      return Response.json(
+        { message: 'Book manifest is missing or invalid in the production bundle' },
+        { status: 500 },
+      )
+    }
     console.error('[books] listing failed:', err)
     return Response.json({ message: 'Book listing failed' }, { status: 500 })
   }
@@ -239,7 +338,7 @@ content.addServeHandler('book-page', async (request) => {
   if (!path) return new Response('Invalid book path', { status: 400 })
   if (!(await bookFileStat(path))) return new Response('Book page not found', { status: 404 })
 
-  const page = await bookContent.get(path)
+  const page = await bookContent.get(bookContentKey(path))
   if (!page) return new Response('Book page not found', { status: 404 })
   return Response.json(page)
 })
@@ -253,7 +352,7 @@ content.addServeHandler('book-search', async (request) => {
 
   const info = await bookFileStat(path)
   if (!info) return new Response('Book page not found', { status: 404 })
-  const stamp = `${info.mtimeMs}:${info.size}`
+  const stamp = import.meta.dev ? `${info.mtimeMs}:${info.size}` : `size:${info.size}`
   const cached = await getOrBuildBookSearchIndex(path, stamp)
   if (!cached) return new Response('Book page not found', { status: 404 })
 
@@ -278,7 +377,7 @@ content.addServeHandler('book-search', async (request) => {
 })
 
 content.addServeHandler('book-media', async (request) => {
-  const key = decodePath(new URL(request.url).searchParams.get('path') ?? '')
+  const key = decodePath(new URL(request.url).searchParams.get('path') ?? '')?.normalize('NFC')
   const parts = key?.split('/') ?? []
   if (
     !key ||
@@ -293,7 +392,9 @@ content.addServeHandler('book-media', async (request) => {
   const item = bookContent.stat(key)
   if (!item || item.meta.kind !== 'media')
     return new Response('Book media not found', { status: 404 })
-  const bytes = await bookContent.media.get(key)
+  const bytes = import.meta.dev
+    ? await bookContent.media.get(key)
+    : await getBookAsset(parts.slice(1).join('/'), true)
   if (bytes == null) return new Response('Book media not found', { status: 404 })
   return new Response(bytes as BodyInit, {
     headers: { 'content-type': item.meta.type },
@@ -304,11 +405,11 @@ content.addServeHandler('book-media', async (request) => {
 content.addServeHandler('pdf', async (request) => {
   const url = new URL(request.url)
   const rawPath = url.searchParams.get('path') ?? ''
-  const path = normalizeBookPath(rawPath) ?? rawPath
   const bookPath = normalizeBookPath(rawPath)
   if (decodePath(rawPath)?.startsWith('/notes/Sách/') && !bookPath)
     return new Response('Invalid book path', { status: 400 })
   const instance = bookPath ? bookContent : content
+  const path = bookPath ? bookContentKey(bookPath) : rawPath
   try {
     // On a cold serverless start this route can be the first thing to touch `content`; plugin
     // methods such as content.pdf only exist once the instance is initialised.

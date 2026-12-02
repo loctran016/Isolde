@@ -6,11 +6,19 @@ const props = defineProps<{
   height?: string | number
 }>()
 
-console.log('ProseImg', { src: props.src, alt: props.alt, resolved: resolved.value })
 </script>
 
 <template>
+  <img
+    v-if="src?.startsWith('/api/content/book-media?')"
+    :src="src"
+    :alt="alt"
+    :width="width"
+    :height="height"
+    loading="lazy"
+  />
   <NuxtImg
+    v-else
     :src="resolved"
     :alt="alt"
     :width="width"
