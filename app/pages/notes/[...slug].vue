@@ -920,7 +920,7 @@ position: sticky */
 }
 
 .toc-wrapper {
-  top: calc(1rem + env(safe-area-inset-top, 0px));
+  top: calc(.8rem + env(safe-area-inset-top, 0px));
 }
 /* The number is stored on each heading (data-num) by numberHeadings() in the script */
 .markdown-body [data-num]::before {
