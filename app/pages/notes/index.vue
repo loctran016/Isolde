@@ -407,14 +407,14 @@ watch([selectedSubject, selectedTopic, search, onlyTodo], () => {
           v-for="topic in ['all', ...topics]"
           :key="topic"
           type="button"
-          class="rounded-full border px-2.5 py-1 text-xs transition-colors cursor-pointer"
+          class="rounded-lg border px-2.5 py-1 text-xs transition-colors cursor-pointer"
           :class="
             selectedSubject === 'Sách'
               ? selectedTopic === topic
-                ? 'bg-pink-600 border-pink-600 text-white'
+                ? 'bg-pink-400:90 dark:bg-pink-900:90 border-pink-600:80 text-white'
                 : 'border-pink-300/50 hover:bg-pink-500/20'
               : selectedTopic === topic
-                ? 'bg-purple-600 border-purple-600 text-white'
+                ? 'bg-purple-400:90 dark:bg-purple-900:90 border-purple-600:80 text-white'
                 : 'border-purple-300/50 hover:bg-purple-500/20'
           "
           :aria-pressed="selectedTopic === topic"
