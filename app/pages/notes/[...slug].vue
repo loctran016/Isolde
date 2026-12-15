@@ -4,6 +4,7 @@ import type { MarkdownItPlugin } from 'comark'
 import mermaid, { Mermaid } from '@comark/nuxt/plugins/mermaid'
 import NoteDetails from '~/components/notes/NoteDetails.vue'
 import NoteMarkmap from '~/components/notes/NoteMarkmap.vue'
+import ClinicalMatrix from '~/components/notes/ClinicalMatrix.vue'
 import { defineComarkPlugin } from 'comark/parse'
 import markdownItMultimdTable from 'markdown-it-multimd-table'
 import Giscus from '@giscus/vue'
@@ -349,6 +350,22 @@ const rewriteMarkmaps = (children: any[], start = 0) => {
 }
 rewriteMarkmaps(page.value.nodes)
 
+// ```matrix code blocks (YAML) become a <clinical-matrix> node, drawn by ClinicalMatrix.
+// The YAML text is passed through untouched; the component parses and validates it.
+const rewriteMatrices = (children: any[], start = 0) => {
+  for (let i = start; i < children.length; i++) {
+    const n = children[i]
+    if (!Array.isArray(n)) continue
+    const lang = n[1]?.language ?? /language-(\S+)/.exec(String(n[1]?.class ?? ''))?.[1]
+    if (n[0] === 'pre' && lang === 'matrix') {
+      children[i] = ['clinical-matrix', { source: String(n[1]?.code ?? textOf(n)).trim() }]
+    } else {
+      rewriteMatrices(n, 2)
+    }
+  }
+}
+rewriteMatrices(page.value.nodes)
+
 // Wrap every table in a scroll container ("overflow" does nothing on a <table> itself).
 // The wrapper is skipped when it already exists, because this runs on the server and again
 // on the client, and a second pass must not wrap the table twice.
@@ -564,6 +581,7 @@ useNoteLanding()
         mermaid: Mermaid,
         details: NoteDetails,
         markmap: NoteMarkmap,
+        'clinical-matrix': ClinicalMatrix,
       }"
     ></MarkdownDocument>
     <button
@@ -920,7 +938,7 @@ position: sticky */
 }
 
 .toc-wrapper {
-  top: calc(.8rem + env(safe-area-inset-top, 0px));
+  top: calc(1rem + env(safe-area-inset-top, 0px));
 }
 /* The number is stored on each heading (data-num) by numberHeadings() in the script */
 .markdown-body [data-num]::before {

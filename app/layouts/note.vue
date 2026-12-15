@@ -13,7 +13,7 @@ useHead({
 
 <template>
   <div
-    class="w-full h-dvh bg-orange-50 text-stone-900 dark:bg-slate-900 dark:text-slate-200 font-sans app-shell flex flex-col overflow-hidden"
+    class="w-full h-dvh bg-orange-50 text-stone-900 dark:bg-slate-900 dark:text-slate-100 font-sans app-shell flex flex-col overflow-hidden"
   >
     <ScrollAreaRoot
       style="

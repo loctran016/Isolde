@@ -1,6 +1,6 @@
 <template>
   <NuxtLoadingIndicator color="#ec4899" />
-  <NuxtLayout class="bg-orange-50 dark:bg-slate-900">
+  <NuxtLayout class="bg-orange-50 dark:bg-neutral-900">
     <NuxtPage />
   </NuxtLayout>
 </template>
