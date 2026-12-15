@@ -1,24 +1,22 @@
 <script setup lang="ts">
 /**
- * ClinicalMatrix: one component for every "matrix" note.
+ * ClinicalMatrix: renders the YAML of a ```matrix code block.
  *
- * Input is the YAML text of a ```matrix code block (see PROMPT-xuat-ma-tran.md for the schema).
- * Filters are generated from the data, so the same component covers:
- *   - rows x columns of LS / CLS items          -> "Hiển thị" filter
- *   - rows that belong to a group (mechanism)   -> group filter (label from `groupLabel`)
- *   - acute / chronic marks on rows or items    -> "Bệnh cảnh" filter
+ * The layout copies the Claude HTML exports exactly: a CSS grid with fixed first column,
+ * equal flexible columns, a min-width, and a horizontal scroll that the reader drives
+ * (scrollbar hidden). There is no responsive re-layout: it is always a matrix.
  *
- * Layout: CSS grid with a pinned first column on wide containers; on narrow containers
- * (< 720px, measured on the component itself, not the window) every row becomes an
- * accordion card. There is one DOM for both, only the CSS changes.
+ * Nothing is added behind your back: filters only appear when the YAML lists them in
+ * `filters: [display, group, course]`.
  */
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, reactive } from 'vue'
 import { parse as parseYaml } from 'yaml'
 
 const props = defineProps<{ source: string }>()
 
 /* ------------------------------------------------------------------ types */
 type Course = 'a' | 'c' | 'n' | 'x'
+type FilterKey = 'display' | 'group' | 'course'
 interface Item {
   text: string
   kind?: string
@@ -44,12 +42,23 @@ interface Row {
   group?: string
   cells: Record<string, Cell>
 }
+interface IntroBox {
+  label: string
+  sub?: string
+  highlight: boolean
+}
 interface Model {
   title?: string
   note?: string
+  intro: IntroBox[]
+  filters: FilterKey[]
   groupLabel: string
   kindLabels: Record<string, string>
   courseLabels: Record<Course, string>
+  columnStyle: 'box' | 'plain'
+  cellStyle: 'outline' | 'fill'
+  head: number
+  min: number
   columns: Col[]
   rows: Row[]
   warnings: string[]
@@ -66,14 +75,13 @@ const asCourse = (v: unknown): Course | undefined =>
   v == null ? undefined : COURSE_ALIAS[String(v).trim().toLowerCase()]
 
 const DEFAULT_KINDS: Record<string, string> = { LS: 'Lâm sàng', CLS: 'Cận lâm sàng' }
-const DEFAULT_COURSES: Record<Course, string> = {
-  a: 'Cấp',
-  c: 'Mạn',
-  n: 'Chưa nói rõ',
-  x: 'Không liên quan',
-}
+// legend text (can be overridden with `courseLabels`)
+const DEFAULT_LEGEND: Record<Course, string> = { a: 'Cấp', c: 'Mạn', n: 'Chưa nói rõ', x: 'Không liên quan' }
+// short text under a row name
+const COURSE_SHORT: Record<Course, string> = { a: 'Cấp', c: 'Mạn', n: 'Chưa rõ', x: '' }
 
 const asText = (v: unknown) => (v == null ? '' : String(v).trim())
+const asNum = (v: unknown, d: number) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : d)
 
 function toItem(raw: unknown): Item | null {
   let text = ''
@@ -126,12 +134,12 @@ function normalize(src: string): Model {
     const o = r ?? {}
     const cells: Record<string, Cell> = {}
     if (Array.isArray(o.cells)) {
-      // positional form: cells: [ [...], [...], ... ]
       columns.forEach((c, i) => (cells[c.id] = toCell(o.cells[i])))
     } else {
       const keyed = (o.cells ?? {}) as Record<string, unknown>
       for (const k of Object.keys(keyed)) {
-        if (!colIds.has(k)) warnings.push(`Hàng "${asText(o.name)}": ô "${k}" không khớp cột nào (id cột: ${[...colIds].join(', ')}).`)
+        if (!colIds.has(k))
+          warnings.push(`Hàng "${asText(o.name)}": ô "${k}" không khớp cột nào (id cột: ${[...colIds].join(', ')}).`)
       }
       columns.forEach((c) => (cells[c.id] = toCell(keyed[c.id])))
     }
@@ -146,18 +154,37 @@ function normalize(src: string): Model {
   })
   if (!rows.length) throw new Error('Thiếu `rows`.')
 
-  const courseLabels = { ...DEFAULT_COURSES }
+  const courseLabels = { ...DEFAULT_LEGEND }
   for (const [k, v] of Object.entries((doc.courseLabels ?? {}) as Record<string, unknown>)) {
     const c = asCourse(k)
     if (c) courseLabels[c] = asText(v)
   }
 
+  const filters: FilterKey[] = []
+  for (const f of Array.isArray(doc.filters) ? doc.filters : []) {
+    if (f === 'display' || f === 'group' || f === 'course') filters.push(f)
+    else warnings.push(`Bộ lọc "${f}" không tồn tại (dùng: display, group, course).`)
+  }
+
+  const intro: IntroBox[] = (Array.isArray(doc.intro) ? doc.intro : []).map((b: any) => ({
+    label: asText(b?.label),
+    sub: asText(b?.sub) || undefined,
+    highlight: b?.highlight === true,
+  }))
+
+  const head = asNum(doc.layout?.head, 96)
   return {
     title: asText(doc.title) || undefined,
     note: asText(doc.note) || undefined,
+    intro,
+    filters,
     groupLabel: asText(doc.groupLabel) || 'Nhóm',
     kindLabels: { ...DEFAULT_KINDS, ...(doc.kinds ?? {}) },
     courseLabels,
+    columnStyle: doc.columnStyle === 'box' ? 'box' : 'plain',
+    cellStyle: doc.cellStyle === 'fill' ? 'fill' : 'outline',
+    head,
+    min: asNum(doc.layout?.min, head + columns.length * 150),
     columns,
     rows,
     warnings,
@@ -183,11 +210,9 @@ const kinds = computed(() => {
   )
   return [...set]
 })
-const groups = computed(() => [...new Set((model.value?.rows ?? []).map((r) => r.group).filter(Boolean))] as string[])
-
-// effective course of an item = its own mark, else its row's mark
-const courseOf = (it: Item, r: Row) => it.course ?? r.course
-
+const groups = computed(
+  () => [...new Set((model.value?.rows ?? []).map((r) => r.group).filter(Boolean))] as string[],
+)
 const coursesPresent = computed(() => {
   const set = new Set<Course>()
   model.value?.rows.forEach((r) => {
@@ -198,7 +223,7 @@ const coursesPresent = computed(() => {
 })
 
 interface FilterDef {
-  key: 'display' | 'group' | 'course'
+  key: FilterKey
   label: string
   options: { value: string; label: string }[]
 }
@@ -206,34 +231,31 @@ const filterDefs = computed<FilterDef[]>(() => {
   const m = model.value
   if (!m) return []
   const defs: FilterDef[] = []
-  if (kinds.value.length > 1) {
-    defs.push({
-      key: 'display',
-      label: 'Hiển thị',
-      options: [
-        { value: 'all', label: 'Cả hai' },
-        ...kinds.value.map((k) => ({ value: k, label: m.kindLabels[k] ?? k })),
-      ],
-    })
-  }
-  if (groups.value.length > 1) {
-    defs.push({
-      key: 'group',
-      label: m.groupLabel,
-      options: [{ value: 'all', label: 'Tất cả' }, ...groups.value.map((g) => ({ value: g, label: g }))],
-    })
-  }
-  if (coursesPresent.value.has('a') || coursesPresent.value.has('c')) {
-    defs.push({
-      key: 'course',
-      label: 'Bệnh cảnh',
-      options: [
-        { value: 'all', label: 'Tất cả' },
-        ...(['a', 'c'] as Course[])
-          .filter((c) => coursesPresent.value.has(c))
-          .map((c) => ({ value: c, label: c === 'a' ? 'Cấp' : 'Mạn' })),
-      ],
-    })
+  for (const key of m.filters) {
+    if (key === 'display' && kinds.value.length > 1) {
+      defs.push({
+        key,
+        label: 'Hiển thị',
+        options: [{ value: 'all', label: 'Cả hai' }, ...kinds.value.map((k) => ({ value: k, label: m.kindLabels[k] ?? k }))],
+      })
+    } else if (key === 'group' && groups.value.length > 1) {
+      defs.push({
+        key,
+        label: m.groupLabel,
+        options: [{ value: 'all', label: 'Tất cả' }, ...groups.value.map((g) => ({ value: g, label: g }))],
+      })
+    } else if (key === 'course') {
+      defs.push({
+        key,
+        label: 'Bệnh cảnh',
+        options: [
+          { value: 'all', label: 'Tất cả' },
+          ...(['a', 'c'] as Course[])
+            .filter((c) => coursesPresent.value.has(c))
+            .map((c) => ({ value: c, label: COURSE_SHORT[c] })),
+        ],
+      })
+    }
   }
   return defs
 })
@@ -241,18 +263,14 @@ const filterDefs = computed<FilterDef[]>(() => {
 const showTags = computed(() => state.display === 'all' && kinds.value.length > 1)
 
 /* ------------------------------------------------------------ view helpers */
-interface ItemView extends Item {
-  dim: boolean
-}
 interface CellView {
   col: Col
-  items: ItemView[]
+  items: (Item & { dim: boolean })[]
   na?: string
 }
 interface RowView {
   key: string
   row: Row
-  dim: boolean
   cells: CellView[]
 }
 interface Section {
@@ -265,19 +283,17 @@ const sections = computed<Section[]>(() => {
   if (!m) return []
   const out: Section[] = []
   m.rows.forEach((row, idx) => {
-    if (state.group !== 'all' && row.group !== state.group) return
-    const dimRow = state.course !== 'all' && !!row.course && row.course !== state.course
+    if (m.filters.includes('group') && state.group !== 'all' && row.group !== state.group) return
     const view: RowView = {
       key: `r${idx}`,
       row,
-      dim: dimRow,
       cells: m.columns.map((col) => {
         const cell = row.cells[col.id] ?? { items: [] }
         const items = cell.items
-          .filter((i) => state.display === 'all' || i.kind === state.display || !i.kind)
+          .filter((i) => state.display === 'all' || !m.filters.includes('display') || i.kind === state.display || !i.kind)
           .map((i) => ({
             ...i,
-            dim: state.course !== 'all' && (courseOf(i, row) ?? 'n') !== state.course && !dimRow,
+            dim: m.filters.includes('course') && state.course !== 'all' && (i.course ?? row.course ?? 'n') !== state.course,
           }))
         return { col, items, na: items.length ? undefined : cell.na }
       }),
@@ -296,8 +312,8 @@ const legend = computed(() => {
     .filter((c) => coursesPresent.value.has(c))
     .map((c) => ({ course: c, label: m.courseLabels[c] }))
 })
-const hasFlag = computed(() =>
-  !!model.value?.rows.some((r) => Object.values(r.cells).some((c) => c.items.some((i) => i.flag))),
+const hasFlag = computed(
+  () => !!model.value?.rows.some((r) => Object.values(r.cells).some((c) => c.items.some((i) => i.flag))),
 )
 const noteText = computed(
   () => model.value?.note ?? (hasFlag.value ? 'Dấu * là chưa có trong sách, cần kiểm chứng.' : ''),
@@ -314,40 +330,14 @@ const PALETTE: Record<string, string> = {
 const dotColor = (v?: string) => (v ? (PALETTE[v.toLowerCase()] ?? v) : undefined)
 const courseVar = (c?: Course) => `var(--cm-course-${c ?? 'n'})`
 
-/* -------------------------------------------------- narrow layout + accordion */
-const root = ref<HTMLElement | null>(null)
-const narrow = ref(false)
-let ro: ResizeObserver | undefined
-onMounted(() => {
-  // width 0 means "not visible yet" (e.g. inside a closed <details>): keep the wide layout
-  // and let the ResizeObserver correct it once the matrix is shown
-  const measure = () => {
-    const w = root.value?.clientWidth ?? 0
-    narrow.value = w > 0 && w < 720
-  }
-  measure()
-  if (typeof ResizeObserver !== 'undefined' && root.value) {
-    ro = new ResizeObserver(measure)
-    ro.observe(root.value)
-  }
-})
-onBeforeUnmount(() => ro?.disconnect())
-
-const openState = reactive<Record<string, boolean>>({})
-const defaultOpen = computed(() => (model.value?.rows.length ?? 0) <= 4)
-const isOpen = (key: string) => openState[key] ?? defaultOpen.value
-const toggle = (key: string) => {
-  if (narrow.value) openState[key] = !isOpen(key)
-}
-const setAll = (open: boolean) =>
-  model.value?.rows.forEach((_, i) => (openState[`r${i}`] = open))
-const allOpen = computed(() => (model.value?.rows ?? []).every((_, i) => isOpen(`r${i}`)))
-
 const warn = computed(() => (import.meta.dev ? (model.value?.warnings ?? []) : []))
 </script>
 
 <template>
-  <div ref="root" class="cm not-prose" :style="{ '--cm-cols': model?.columns.length ?? 1 }">
+  <div
+    class="cm not-prose"
+    :style="model ? { '--cm-cols': model.columns.length, '--cm-head': model.head + 'px', '--cm-min': model.min + 'px' } : undefined"
+  >
     <div v-if="parsed.error" class="cm-error" role="alert">
       <strong>Không đọc được ma trận.</strong> {{ parsed.error }}
     </div>
@@ -355,8 +345,15 @@ const warn = computed(() => (import.meta.dev ? (model.value?.warnings ?? []) : [
     <template v-else-if="model">
       <div v-if="model.title" class="cm-title">{{ model.title }}</div>
 
-      <div v-if="warn.length" class="cm-warn">
+      <div v-if="warn.length" class="cm-error">
         <div v-for="w in warn" :key="w">{{ w }}</div>
+      </div>
+
+      <div v-if="model.intro.length" class="cm-intro">
+        <div v-for="b in model.intro" :key="b.label" class="cm-intro-box" :class="{ 'is-hl': b.highlight }">
+          <div class="cm-intro-label">{{ b.label }}</div>
+          <div v-if="b.sub" class="cm-intro-sub">{{ b.sub }}</div>
+        </div>
       </div>
 
       <div v-for="f in filterDefs" :key="f.key" class="cm-filter" role="group" :aria-label="f.label">
@@ -374,72 +371,42 @@ const warn = computed(() => (import.meta.dev ? (model.value?.warnings ?? []) : [
         </button>
       </div>
 
-      <div v-if="narrow && model.rows.length > 1" class="cm-bulk">
-        <button type="button" class="cm-link" @click="setAll(!allOpen)">
-          {{ allOpen ? 'Thu gọn tất cả' : 'Mở tất cả' }}
-        </button>
-      </div>
-
-      <div class="cm-scroll" role="region" :aria-label="model.title || 'Ma trận'" tabindex="0">
-        <div class="cm-grid">
-          <div class="cm-corner" aria-hidden="true" />
-          <div
-            v-for="c in model.columns"
-            :key="c.id"
-            class="cm-colhead"
-            :class="{ 'is-hl': c.highlight }"
-          >
+      <div class="cm-scroll overflow-x-scroll scrollbar-none" role="region" :aria-label="model.title || 'Ma trận'" tabindex="0">
+        <div class="cm-grid" :class="[`cm-cols-${model.columnStyle}`, `cm-cells-${model.cellStyle}`]">
+          <div aria-hidden="true" />
+          <div v-for="c in model.columns" :key="c.id" class="cm-colhead" :class="{ 'is-hl': c.highlight }">
             <span class="cm-colname">
               <i v-if="c.dot" class="cm-dot" :style="{ background: dotColor(c.dot) }" />
               {{ c.label }}
             </span>
-            <span v-if="c.sub" class="cm-sub">{{ c.sub }}</span>
+            <span v-if="c.sub" class="cm-colsub">{{ c.sub }}</span>
           </div>
 
           <template v-for="(s, si) in sections" :key="si">
-            <div v-if="s.group" class="cm-group"><span>{{ s.group }}</span></div>
+            <div v-if="s.group" class="cm-group">{{ s.group }}</div>
 
-            <div
-              v-for="r in s.rows"
-              :key="r.key"
-              class="cm-row"
-              :class="{ 'is-open': isOpen(r.key), 'is-faded': r.dim }"
-            >
-              <div
-                class="cm-rowhead"
-                :role="narrow ? 'button' : undefined"
-                :tabindex="narrow ? 0 : undefined"
-                :aria-expanded="narrow ? isOpen(r.key) : undefined"
-                @click="toggle(r.key)"
-                @keydown.enter.prevent="toggle(r.key)"
-                @keydown.space.prevent="toggle(r.key)"
-              >
-                <span class="cm-rowtext">
-                  <span class="cm-rowname">
-                    <i v-if="r.row.dot" class="cm-dot" :style="{ background: dotColor(r.row.dot) }" />
-                    {{ r.row.name }}
-                  </span>
-                  <span v-if="r.row.sub" class="cm-sub">{{ r.row.sub }}</span>
-                  <span v-if="r.row.course" class="cm-sub cm-course">
-                    <i class="cm-dot" :style="{ background: courseVar(r.row.course) }" />
-                    {{ model.courseLabels[r.row.course] }}
-                  </span>
+            <template v-for="r in s.rows" :key="r.key">
+              <div class="cm-rowhead">
+                <span class="cm-rowname" :class="{ 'is-lg': r.row.sub || r.row.course }">
+                  <i v-if="r.row.dot" class="cm-dot cm-dot--inline" :style="{ background: dotColor(r.row.dot) }" />{{ r.row.name }}
                 </span>
-                <span class="cm-chev" aria-hidden="true" />
+                <span v-if="r.row.sub" class="cm-rowsub">{{ r.row.sub }}</span>
+                <span v-if="r.row.course && COURSE_SHORT[r.row.course]" class="cm-rowsub cm-rowcourse">
+                  <i class="cm-dot" :style="{ background: courseVar(r.row.course) }" />{{ COURSE_SHORT[r.row.course] }}
+                </span>
               </div>
 
               <div
                 v-for="c in r.cells"
                 :key="c.col.id"
                 class="cm-cell"
-                :class="{ 'cm-cell--na': !c.items.length, 'is-hl': c.col.highlight }"
-                :data-label="c.col.label"
+                :class="{ 'cm-cell--na': !c.items.length && c.na !== undefined && c.na !== '' }"
               >
                 <template v-if="c.items.length">
-                  <div v-for="(it, ii) in c.items" :key="ii" class="cm-item" :class="{ 'is-dim': it.dim }">
+                  <div v-for="(it, ii) in c.items" :key="ii" class="cm-item" :class="{ 'is-dim': it.dim, 'is-x': it.course === 'x' }">
                     <i
                       v-if="it.course"
-                      class="cm-dot"
+                      class="cm-dot cm-dot--item"
                       :class="{ 'is-hollow': it.course === 'x' }"
                       :style="{ '--c': courseVar(it.course) }"
                     />
@@ -449,73 +416,95 @@ const warn = computed(() => (import.meta.dev ? (model.value?.warnings ?? []) : [
                     </span>
                   </div>
                 </template>
-                <span v-else class="cm-na">{{ c.na || '—' }}</span>
+                <template v-else-if="c.na">{{ c.na }}</template>
+                <span v-else class="cm-empty">—</span>
               </div>
-            </div>
+            </template>
           </template>
         </div>
       </div>
 
       <div v-if="legend.length" class="cm-legend">
         <span v-for="l in legend" :key="l.course" class="cm-legend-item">
-          <i class="cm-dot" :class="{ 'is-hollow': l.course === 'x' }" :style="{ '--c': courseVar(l.course) }" />
-          {{ l.label }}
+          <i class="cm-dot" :class="{ 'is-hollow': l.course === 'x' }" :style="{ '--c': courseVar(l.course) }" />{{ l.label }}
         </span>
+        <span v-if="noteText">{{ noteText }}</span>
       </div>
-      <p v-if="noteText" class="cm-note">{{ noteText }}</p>
+      <p v-else-if="noteText" class="cm-note">{{ noteText }}</p>
     </template>
   </div>
 </template>
 
 <style>
-/* Everything is prefixed "cm-" so it cannot leak into the rest of the site.
-   Colours follow the site's .dark class and reuse its page background / violet tint. */
+/* All sizes come from the original Claude exports (12px base). Change --cm-fs to scale everything. */
 .cm {
-  container: cm / inline-size;
+  --cm-fs: 12px;
   --cm-bg: #fff7ed;
   --cm-tint: #7c3aed;
-  --cm-line: color-mix(in srgb, currentColor 20%, transparent);
-  --cm-muted: color-mix(in srgb, currentColor 62%, transparent);
-  --cm-cell: color-mix(in srgb, var(--cm-bg) 94%, var(--cm-tint));
-  --cm-hl: color-mix(in srgb, var(--cm-bg) 88%, #0ea5e9);
-  --cm-group: color-mix(in srgb, var(--cm-bg) 84%, #0ea5e9);
-  --cm-green: #65a30d;
-  --cm-red: #dc2626;
-  --cm-gray: #94a3b8;
+  --cm-line: color-mix(in srgb, currentColor 22%, transparent);
+  --cm-line-strong: color-mix(in srgb, currentColor 38%, transparent);
+  --cm-muted: color-mix(in srgb, currentColor 58%, transparent);
+  --cm-second: color-mix(in srgb, currentColor 72%, transparent);
+  --cm-neutral: color-mix(in srgb, var(--cm-bg) 92%, currentColor);
+  --cm-surface: color-mix(in srgb, var(--cm-bg) 96%, var(--cm-tint));
+  --cm-accent-bg: color-mix(in srgb, var(--cm-bg) 86%, #0ea5e9);
+  --cm-accent-fg: color-mix(in srgb, #0369a1 85%, currentColor);
+  --cm-green: #639922;
+  --cm-red: #e24b4a;
+  --cm-gray: #878787;
   --cm-amber: #d97706;
   --cm-blue: #2563eb;
-  --cm-course-a: #ea580c;
-  --cm-course-c: #7c6cf0;
-  --cm-course-n: #94a3b8;
-  --cm-course-x: #94a3b8;
+  --cm-course-a: #d85a30;
+  --cm-course-c: #7f77dd;
+  --cm-course-n: #878787;
+  --cm-course-x: #878787;
   margin: 1.5rem 0;
-  font-size: 0.9rem;
-  line-height: 1.45;
+  font-size: var(--cm-fs);
+  line-height: 1.4;
 }
 .dark .cm {
   --cm-bg: #0f172a;
   --cm-tint: #a78bfa;
-  --cm-green: #84cc16;
-  --cm-red: #f87171;
+  --cm-accent-fg: color-mix(in srgb, #7dd3fc 85%, currentColor);
   --cm-amber: #fbbf24;
   --cm-blue: #60a5fa;
-  --cm-course-a: #fb7a4a;
-  --cm-course-c: #a49cff;
 }
-
 .cm-title {
   font-weight: 700;
-  font-size: 1.05rem;
+  font-size: 1.2em;
   margin-bottom: 0.75rem;
 }
-.cm-error,
-.cm-warn {
+.cm-error {
   border: 1px solid #f59e0b;
   background: color-mix(in srgb, var(--cm-bg) 85%, #f59e0b);
   border-radius: 0.5rem;
   padding: 0.6rem 0.8rem;
   margin-bottom: 0.75rem;
-  font-size: 0.85rem;
+}
+
+/* ---- intro boxes (like the three boxes above the organ x mechanism matrix) ---- */
+.cm-intro {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+  margin: 0 0 12px;
+}
+.cm-intro-box {
+  background: var(--cm-neutral);
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+.cm-intro-box.is-hl {
+  background: var(--cm-accent-bg);
+  border-color: color-mix(in srgb, #0ea5e9 45%, transparent);
+}
+.cm-intro-label {
+  font-size: 1.083em;
+  font-weight: 500;
+}
+.cm-intro-sub {
+  color: var(--cm-second);
 }
 
 /* ---- filters ---- */
@@ -523,311 +512,216 @@ const warn = computed(() => (import.meta.dev ? (model.value?.warnings ?? []) : [
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem;
-  margin-bottom: 0.6rem;
+  gap: 8px;
+  margin: 0 0 8px;
+}
+.cm-filter:last-of-type {
+  margin-bottom: 12px;
 }
 .cm-filter-label {
-  min-width: 5.2rem;
-  color: var(--cm-muted);
+  min-width: 64px;
+  font-size: 1.083em;
+  color: var(--cm-second);
 }
 .cm-chip {
-  min-height: 2.25rem;
-  padding: 0 0.9rem;
-  border: 1px solid var(--cm-line);
-  border-radius: 0.6rem;
-  background: transparent;
-  color: inherit;
+  padding: 4px 12px;
   font: inherit;
+  font-size: 1.083em;
+  color: inherit;
   white-space: nowrap;
+  background: transparent;
+  border: 1px solid var(--cm-line);
+  border-radius: 8px;
   cursor: pointer;
-  transition:
-    background 0.15s,
-    border-color 0.15s;
 }
 .cm-chip:hover {
-  border-color: var(--cm-tint);
+  border-color: var(--cm-line-strong);
 }
 .cm-chip.is-on {
-  background: color-mix(in srgb, var(--cm-bg) 80%, var(--cm-tint));
-  border-color: var(--cm-tint);
-  font-weight: 600;
+  background: color-mix(in srgb, var(--cm-bg) 82%, currentColor);
+  border-color: var(--cm-line-strong);
 }
 .cm-chip:focus-visible,
-.cm-rowhead:focus-visible,
 .cm-scroll:focus-visible {
   outline: 2px solid var(--cm-tint);
   outline-offset: 2px;
 }
-.cm-bulk {
-  display: flex;
-  justify-content: flex-end;
-  margin: 0.25rem 0 0.4rem;
-}
-.cm-link {
-  background: none;
-  border: 0;
-  padding: 0.25rem 0;
-  font: inherit;
-  font-size: 0.8rem;
-  color: var(--cm-tint);
-  cursor: pointer;
-}
 
-/* ---- desktop grid ---- */
+/* ---- the matrix: the reader scrolls sideways, scrollbar hidden ---- */
 .cm-scroll {
-  overflow-x: auto;
-  margin-top: 0.6rem;
-  padding-bottom: 0.25rem;
+  overflow-x: scroll;
+  scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
+}
+.cm-scroll::-webkit-scrollbar {
+  display: none;
 }
 .cm-grid {
   display: grid;
-  grid-template-columns: minmax(9.5rem, 11rem) repeat(var(--cm-cols), minmax(15rem, 1fr));
-  gap: 0.4rem;
+  grid-template-columns: var(--cm-head) repeat(var(--cm-cols), minmax(0, 1fr));
+  gap: 6px;
+  min-width: var(--cm-min);
 }
-.cm-row {
-  display: contents;
-}
-.cm-corner,
-.cm-rowhead,
-.cm-group > span {
-  position: sticky;
-  left: 0;
-}
-.cm-corner {
-  background: var(--cm-bg);
-  z-index: 2;
-}
-.cm-colhead {
-  display: flex;
-  flex-direction: column;
-  gap: 0.1rem;
-  padding: 0.35rem 0.6rem;
-  font-weight: 600;
-  border-radius: 0.5rem;
-}
-.cm-colhead.is-hl {
-  background: var(--cm-hl);
-}
+
+/* column headers */
 .cm-colname {
   display: flex;
   align-items: center;
-  gap: 0.4rem;
+  gap: 5px;
 }
-.cm-sub {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  font-size: 0.75rem;
-  font-weight: 400;
-  color: var(--cm-muted);
+.cm-cols-plain .cm-colhead {
+  padding: 4px 8px;
+  font-weight: 500;
+  color: var(--cm-second);
 }
+.cm-cols-box .cm-colhead {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--cm-neutral);
+}
+.cm-cols-box .cm-colhead.is-hl {
+  background: var(--cm-accent-bg);
+}
+.cm-cols-box .cm-colname {
+  font-size: 1.167em;
+  font-weight: 500;
+}
+.cm-colsub {
+  display: block;
+  font-size: 0.917em;
+  color: var(--cm-second);
+}
+
+/* group band */
 .cm-group {
   grid-column: 1 / -1;
-  margin-top: 0.4rem;
-  padding: 0.35rem 0.75rem;
-  border-radius: 0.5rem;
-  background: var(--cm-group);
-  font-weight: 600;
-  font-size: 0.85rem;
+  margin-top: 6px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  font-weight: 500;
+  color: var(--cm-accent-fg);
+  background: var(--cm-accent-bg);
 }
-.cm-group > span {
-  display: inline-block;
-}
+
+/* row headers */
 .cm-rowhead {
-  z-index: 1;
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  padding: 0.55rem 0.5rem 0.55rem 0.4rem;
-  background: var(--cm-bg);
-  /* fills the grid gap so scrolled cells never show through next to the pinned column */
-  box-shadow: 0.4rem 0 0 var(--cm-bg);
-}
-.cm-rowtext {
-  display: flex;
-  flex-direction: column;
-  gap: 0.15rem;
+  padding: 8px 6px;
 }
 .cm-rowname {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.4rem;
-  font-weight: 600;
+  display: block;
+  font-weight: 500;
   line-height: 1.3;
 }
-.cm-rowname .cm-dot {
-  margin-top: 0.4em;
+.cm-rowname.is-lg {
+  font-size: 1.083em;
 }
-.cm-chev {
-  display: none;
+.cm-rowsub {
+  display: block;
+  font-size: 0.917em;
+  color: var(--cm-muted);
 }
+.cm-rowcourse {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 3px;
+  color: var(--cm-second);
+}
+
+/* cells */
 .cm-cell {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
-  padding: 0.6rem 0.75rem;
-  border: 1px solid var(--cm-line);
-  border-radius: 0.6rem;
-  background: var(--cm-cell);
+  gap: 6px;
   min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--cm-line);
+  border-radius: 8px;
+  background: var(--cm-surface);
 }
-.cm-cell.is-hl {
-  background: var(--cm-hl);
+.cm-cells-fill .cm-cell {
+  padding: 8px;
+  border-color: transparent;
+  background: var(--cm-neutral);
 }
-.cm-cell::before {
-  display: none;
-}
-.cm-cell--na {
+.cm-cell.cm-cell--na {
   justify-content: center;
-  align-items: center;
-  background: transparent;
-  border-style: dashed;
+  font-size: 0.917em;
   color: var(--cm-muted);
-  font-size: 0.75rem;
-  text-align: center;
+  background: transparent;
+  border: 1px dashed var(--cm-line-strong);
+}
+.cm-empty {
+  color: var(--cm-muted);
 }
 .cm-item {
   display: flex;
-  gap: 0.45rem;
+  gap: 6px;
   align-items: flex-start;
   overflow-wrap: anywhere;
   transition: opacity 0.15s;
+}
+.cm-item.is-x {
+  color: var(--cm-muted);
+}
+.cm-item.is-dim {
+  opacity: 0.2;
 }
 .cm-text {
   min-width: 0;
 }
 .cm-tag {
   display: inline-block;
-  margin-right: 0.35rem;
-  padding: 0 0.3rem;
-  border: 1px solid var(--cm-line);
-  border-radius: 0.3rem;
-  font-size: 0.65rem;
-  line-height: 1.5;
+  margin-right: 5px;
+  padding: 0 4px;
+  font-size: 0.833em;
   color: var(--cm-muted);
-  vertical-align: 0.08em;
+  border: 1px solid var(--cm-line-strong);
+  border-radius: 4px;
 }
 .cm-flag {
-  margin-left: 0.1rem;
+  margin-left: 1px;
   font-weight: 700;
   color: var(--cm-amber);
   cursor: help;
 }
+
+/* dots */
 .cm-dot {
   display: inline-block;
   flex: none;
-  width: 0.55rem;
-  height: 0.55rem;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   box-sizing: border-box;
   background: var(--c, currentColor);
 }
-.cm-item .cm-dot {
-  margin-top: 0.42em;
+.cm-dot--inline {
+  margin-right: 5px;
+}
+.cm-dot--item {
+  margin-top: 3px;
 }
 .cm-dot.is-hollow {
   background: transparent;
   border: 1.5px solid var(--c);
 }
-.cm-item.is-dim,
-.cm-row.is-faded > * {
-  opacity: 0.22;
-}
 
-/* ---- legend + note ---- */
+/* legend + note */
 .cm-legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.4rem 1.1rem;
-  margin-top: 0.8rem;
-  font-size: 0.8rem;
-  color: var(--cm-muted);
+  gap: 4px 14px;
+  margin-top: 12px;
+  color: var(--cm-second);
 }
 .cm-legend-item {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
+  gap: 6px;
 }
 .cm-note {
-  margin: 0.5rem 0 0;
-  font-size: 0.8rem;
+  margin: 12px 0 0;
   color: var(--cm-muted);
-}
-
-/* ---- narrow container: every row becomes an accordion card ---- */
-@container cm (max-width: 719px) {
-  .cm-scroll {
-    overflow: visible;
-  }
-  .cm-grid {
-    display: block;
-  }
-  .cm-corner,
-  .cm-colhead {
-    display: none;
-  }
-  .cm-group {
-    margin: 1rem 0 0.5rem;
-  }
-  .cm-row {
-    display: block;
-    margin-bottom: 0.5rem;
-    border: 1px solid var(--cm-line);
-    border-radius: 0.75rem;
-    background: var(--cm-cell);
-    overflow: hidden;
-  }
-  .cm-rowhead {
-    position: static;
-    box-shadow: none;
-    background: transparent;
-    align-items: center;
-    padding: 0.75rem 0.9rem;
-    cursor: pointer;
-    min-height: 3rem;
-  }
-  .cm-chev {
-    display: block;
-    flex: none;
-    width: 0.55rem;
-    height: 0.55rem;
-    margin: 0 0.2rem 0.2rem 0.6rem;
-    border-right: 2px solid var(--cm-muted);
-    border-bottom: 2px solid var(--cm-muted);
-    transform: rotate(45deg);
-    transition: transform 0.2s;
-  }
-  .cm-row.is-open .cm-chev {
-    transform: rotate(-135deg);
-    margin-bottom: -0.1rem;
-  }
-  .cm-row:not(.is-open) .cm-cell,
-  .cm-cell--na {
-    display: none;
-  }
-  .cm-cell {
-    border: 0;
-    border-top: 1px dashed var(--cm-line);
-    border-radius: 0;
-    background: transparent;
-    padding: 0.7rem 0.9rem;
-  }
-  .cm-cell.is-hl {
-    background: var(--cm-hl);
-  }
-  .cm-cell::before {
-    content: attr(data-label);
-    display: block;
-    font-size: 0.7rem;
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    color: var(--cm-muted);
-  }
-  .cm-filter-label {
-    flex-basis: 100%;
-    min-width: 0;
-  }
 }
 </style>
