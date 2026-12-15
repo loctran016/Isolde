@@ -7,9 +7,10 @@
  * (scrollbar hidden). There is no responsive re-layout: it is always a matrix.
  *
  * Nothing is added behind your back: filters only appear when the YAML lists them in
- * `filters: [display, group, course]`.
+ * `filters: [display, group, course]`. A block is either one matrix (columns + rows at the
+ * top level) or several matrices behind clickable tab boxes (`tabs: [...]`).
  */
-import { computed, reactive } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import { parse as parseYaml } from 'yaml'
 
 const props = defineProps<{ source: string }>()
@@ -47,6 +48,14 @@ interface IntroBox {
   sub?: string
   highlight: boolean
 }
+interface Tab {
+  label?: string
+  sub?: string
+  caption?: string
+  min?: number
+  columns: Col[]
+  rows: Row[]
+}
 interface Model {
   title?: string
   note?: string
@@ -55,12 +64,12 @@ interface Model {
   groupLabel: string
   kindLabels: Record<string, string>
   courseLabels: Record<Course, string>
+  legend?: Course[]
   columnStyle: 'box' | 'plain'
   cellStyle: 'outline' | 'fill'
   head: number
-  min: number
-  columns: Col[]
-  rows: Row[]
+  defaultTab: number
+  tabs: Tab[]
   warnings: string[]
 }
 
@@ -112,12 +121,8 @@ function toCell(raw: unknown): Cell {
   return { items: [] }
 }
 
-function normalize(src: string): Model {
-  const doc = parseYaml(src) as Record<string, any> | null
-  if (!doc || typeof doc !== 'object') throw new Error('Nội dung ma trận trống hoặc không phải YAML.')
-  const warnings: string[] = []
-
-  const columns: Col[] = (Array.isArray(doc.columns) ? doc.columns : []).map((c: any, i: number) => {
+function parseTab(t: any, warnings: string[]): Tab {
+  const columns: Col[] = (Array.isArray(t?.columns) ? t.columns : []).map((c: any, i: number) => {
     const o = typeof c === 'string' ? { label: c } : (c ?? {})
     return {
       id: asText(o.id) || String(i),
@@ -130,7 +135,7 @@ function normalize(src: string): Model {
   if (!columns.length) throw new Error('Thiếu `columns`.')
   const colIds = new Set(columns.map((c) => c.id))
 
-  const rows: Row[] = (Array.isArray(doc.rows) ? doc.rows : []).map((r: any, ri: number) => {
+  const rows: Row[] = (Array.isArray(t?.rows) ? t.rows : []).map((r: any, ri: number) => {
     const o = r ?? {}
     const cells: Record<string, Cell> = {}
     if (Array.isArray(o.cells)) {
@@ -154,6 +159,29 @@ function normalize(src: string): Model {
   })
   if (!rows.length) throw new Error('Thiếu `rows`.')
 
+  return {
+    label: asText(t.label) || undefined,
+    sub: asText(t.sub) || undefined,
+    caption: asText(t.caption) || undefined,
+    min: t.layout?.min ? asNum(t.layout.min, 0) || undefined : undefined,
+    columns,
+    rows,
+  }
+}
+
+function normalize(src: string): Model {
+  const doc = parseYaml(src) as Record<string, any> | null
+  if (!doc || typeof doc !== 'object') throw new Error('Nội dung ma trận trống hoặc không phải YAML.')
+  const warnings: string[] = []
+
+  const rawTabs: any[] | null = Array.isArray(doc.tabs) && doc.tabs.length ? doc.tabs : null
+  const tabs = (rawTabs ?? [doc]).map((t) => parseTab(t, warnings))
+
+  const head = asNum(doc.layout?.head, 96)
+  const topMin = doc.layout?.min ? asNum(doc.layout.min, 0) || undefined : undefined
+  tabs.forEach((t) => (t.min = t.min ?? topMin ?? head + t.columns.length * 150))
+  const defaultTab = rawTabs ? Math.max(0, rawTabs.findIndex((t) => t?.default === true)) : 0
+
   const courseLabels = { ...DEFAULT_LEGEND }
   for (const [k, v] of Object.entries((doc.courseLabels ?? {}) as Record<string, unknown>)) {
     const c = asCourse(k)
@@ -172,21 +200,25 @@ function normalize(src: string): Model {
     highlight: b?.highlight === true,
   }))
 
-  const head = asNum(doc.layout?.head, 96)
+  const legend = Array.isArray(doc.legend)
+    ? (doc.legend.map(asCourse).filter(Boolean) as Course[])
+    : undefined
+
   return {
     title: asText(doc.title) || undefined,
-    note: asText(doc.note) || undefined,
+    // `note: false` switches off the automatic "* ..." footnote
+    note: doc.note === false ? '' : asText(doc.note) || undefined,
     intro,
     filters,
     groupLabel: asText(doc.groupLabel) || 'Nhóm',
     kindLabels: { ...DEFAULT_KINDS, ...(doc.kinds ?? {}) },
     courseLabels,
+    legend,
     columnStyle: doc.columnStyle === 'box' ? 'box' : 'plain',
     cellStyle: doc.cellStyle === 'fill' ? 'fill' : 'outline',
     head,
-    min: asNum(doc.layout?.min, head + columns.length * 150),
-    columns,
-    rows,
+    defaultTab,
+    tabs,
     warnings,
   }
 }
@@ -200,22 +232,27 @@ const parsed = computed<{ model?: Model; error?: string }>(() => {
 })
 const model = computed(() => parsed.value.model)
 
+/* -------------------------------------------------------------------- tabs */
+const active = ref(model.value?.defaultTab ?? 0)
+// the matrix currently shown (filters stay as the reader set them when switching tabs)
+const view = computed<Tab | undefined>(() => model.value?.tabs[active.value] ?? model.value?.tabs[0])
+
 /* ----------------------------------------------------------------- filters */
 const state = reactive({ display: 'all', group: 'all', course: 'all' })
 
 const kinds = computed(() => {
   const set = new Set<string>()
-  model.value?.rows.forEach((r) =>
+  view.value?.rows.forEach((r) =>
     Object.values(r.cells).forEach((c) => c.items.forEach((i) => i.kind && set.add(i.kind))),
   )
   return [...set]
 })
 const groups = computed(
-  () => [...new Set((model.value?.rows ?? []).map((r) => r.group).filter(Boolean))] as string[],
+  () => [...new Set((view.value?.rows ?? []).map((r) => r.group).filter(Boolean))] as string[],
 )
 const coursesPresent = computed(() => {
   const set = new Set<Course>()
-  model.value?.rows.forEach((r) => {
+  view.value?.rows.forEach((r) => {
     if (r.course) set.add(r.course)
     Object.values(r.cells).forEach((c) => c.items.forEach((i) => i.course && set.add(i.course)))
   })
@@ -280,14 +317,15 @@ interface Section {
 
 const sections = computed<Section[]>(() => {
   const m = model.value
-  if (!m) return []
+  const v = view.value
+  if (!m || !v) return []
   const out: Section[] = []
-  m.rows.forEach((row, idx) => {
+  v.rows.forEach((row, idx) => {
     if (m.filters.includes('group') && state.group !== 'all' && row.group !== state.group) return
-    const view: RowView = {
+    const rv: RowView = {
       key: `r${idx}`,
       row,
-      cells: m.columns.map((col) => {
+      cells: v.columns.map((col) => {
         const cell = row.cells[col.id] ?? { items: [] }
         const items = cell.items
           .filter((i) => state.display === 'all' || !m.filters.includes('display') || i.kind === state.display || !i.kind)
@@ -299,8 +337,8 @@ const sections = computed<Section[]>(() => {
       }),
     }
     const last = out[out.length - 1]
-    if (last && last.group === row.group) last.rows.push(view)
-    else out.push({ group: row.group, rows: [view] })
+    if (last && last.group === row.group) last.rows.push(rv)
+    else out.push({ group: row.group, rows: [rv] })
   })
   return out
 })
@@ -308,12 +346,12 @@ const sections = computed<Section[]>(() => {
 const legend = computed(() => {
   const m = model.value
   if (!m) return []
-  return (['a', 'c', 'n', 'x'] as Course[])
-    .filter((c) => coursesPresent.value.has(c))
-    .map((c) => ({ course: c, label: m.courseLabels[c] }))
+  // `legend: [a, c, n, x]` pins the entries; otherwise show the ones present in the shown matrix
+  const list = m.legend ?? (['a', 'c', 'n', 'x'] as Course[]).filter((c) => coursesPresent.value.has(c))
+  return list.map((c) => ({ course: c, label: m.courseLabels[c] }))
 })
 const hasFlag = computed(
-  () => !!model.value?.rows.some((r) => Object.values(r.cells).some((c) => c.items.some((i) => i.flag))),
+  () => !!view.value?.rows.some((r) => Object.values(r.cells).some((c) => c.items.some((i) => i.flag))),
 )
 const noteText = computed(
   () => model.value?.note ?? (hasFlag.value ? 'Dấu * là chưa có trong sách, cần kiểm chứng.' : ''),
@@ -336,24 +374,41 @@ const warn = computed(() => (import.meta.dev ? (model.value?.warnings ?? []) : [
 <template>
   <div
     class="cm not-prose"
-    :style="model ? { '--cm-cols': model.columns.length, '--cm-head': model.head + 'px', '--cm-min': model.min + 'px' } : undefined"
+    :style="model && view ? { '--cm-cols': view.columns.length, '--cm-head': model.head + 'px', '--cm-min': view.min + 'px' } : undefined"
   >
     <div v-if="parsed.error" class="cm-error" role="alert">
       <strong>Không đọc được ma trận.</strong> {{ parsed.error }}
     </div>
 
-    <template v-else-if="model">
+    <template v-else-if="model && view">
       <div v-if="model.title" class="cm-title">{{ model.title }}</div>
 
       <div v-if="warn.length" class="cm-error">
         <div v-for="w in warn" :key="w">{{ w }}</div>
       </div>
 
-      <div v-if="model.intro.length" class="cm-intro">
+      <div v-if="model.intro.length || model.tabs.length > 1" class="cm-intro">
         <div v-for="b in model.intro" :key="b.label" class="cm-intro-box" :class="{ 'is-hl': b.highlight }">
           <div class="cm-intro-label">{{ b.label }}</div>
           <div v-if="b.sub" class="cm-intro-sub">{{ b.sub }}</div>
         </div>
+        <template v-if="model.tabs.length > 1">
+          <div
+            v-for="(t, i) in model.tabs"
+            :key="i"
+            class="cm-intro-box cm-tab"
+            :class="{ 'is-hl': i === active }"
+            role="button"
+            tabindex="0"
+            :aria-pressed="i === active"
+            @click="active = i"
+            @keydown.enter.prevent="active = i"
+            @keydown.space.prevent="active = i"
+          >
+            <div class="cm-intro-label">{{ t.label }}</div>
+            <div v-if="t.sub" class="cm-intro-sub">{{ t.sub }}</div>
+          </div>
+        </template>
       </div>
 
       <div v-for="f in filterDefs" :key="f.key" class="cm-filter" role="group" :aria-label="f.label">
@@ -374,7 +429,7 @@ const warn = computed(() => (import.meta.dev ? (model.value?.warnings ?? []) : [
       <div class="cm-scroll overflow-x-scroll scrollbar-none" role="region" :aria-label="model.title || 'Ma trận'" tabindex="0">
         <div class="cm-grid" :class="[`cm-cols-${model.columnStyle}`, `cm-cells-${model.cellStyle}`]">
           <div aria-hidden="true" />
-          <div v-for="c in model.columns" :key="c.id" class="cm-colhead" :class="{ 'is-hl': c.highlight }">
+          <div v-for="c in view.columns" :key="c.id" class="cm-colhead" :class="{ 'is-hl': c.highlight }">
             <span class="cm-colname">
               <i v-if="c.dot" class="cm-dot" :style="{ background: dotColor(c.dot) }" />
               {{ c.label }}
@@ -431,6 +486,7 @@ const warn = computed(() => (import.meta.dev ? (model.value?.warnings ?? []) : [
         <span v-if="noteText">{{ noteText }}</span>
       </div>
       <p v-else-if="noteText" class="cm-note">{{ noteText }}</p>
+      <p v-if="view.caption" class="cm-caption">{{ view.caption }}</p>
     </template>
   </div>
 </template>
@@ -723,5 +779,17 @@ const warn = computed(() => (import.meta.dev ? (model.value?.warnings ?? []) : [
 .cm-note {
   margin: 12px 0 0;
   color: var(--cm-muted);
+}
+.cm-caption {
+  margin: 10px 0 0;
+  line-height: 1.5;
+  color: var(--cm-muted);
+}
+.cm-tab {
+  cursor: pointer;
+}
+.cm-tab:focus-visible {
+  outline: 2px solid var(--cm-tint);
+  outline-offset: 2px;
 }
 </style>
