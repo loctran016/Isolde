@@ -41,7 +41,7 @@ const isLg = breakpoints.greaterOrEqual('xl')
 const itemsPerPage = computed(() => (isLg.value ? 16 : 12))
 const currentPage = ref(1)
 const selectedSubject = ref('all')
-const selectedBookCategory = ref('all')
+const selectedTopic = ref('all') // subfolder (notes) or category (books) inside the chosen subject
 const onlyTodo = ref(false)
 const search = ref('')
 
@@ -140,6 +140,16 @@ const bookCategories = computed(() =>
     a.localeCompare(b, 'vi', { numeric: true }),
   ),
 )
+
+// Second filter row: subfolders of the chosen folder (notes keep their folder order), or book categories
+const topics = computed(() => {
+  const subject = selectedSubject.value
+  if (subject === 'all') return []
+  if (subject === 'Sách') return bookCategories.value
+  return [
+    ...new Set(notePages.value.filter((p) => p.subject === subject).map((p) => p.topic)),
+  ].filter(Boolean)
+})
 
 const subjects = computed(() => {
   const counts = new Map<string, number>()
@@ -263,7 +273,7 @@ watch(() => route.query.subject, applyQuery) // e.g. the notes icon in the heade
 // Keep the address in step with the chosen pill, so Back, Reload and shared links keep the filter
 watch(selectedSubject, (s) => {
   if (s === 'Sách' && !books.value) void loadBooks()
-  if (s !== 'Sách') selectedBookCategory.value = 'all'
+  selectedTopic.value = 'all'
   const current = typeof route.query.subject === 'string' ? route.query.subject : 'all'
   if (s === current) return
   router.replace({ query: { ...route.query, subject: s === 'all' ? undefined : s } })
@@ -275,9 +285,7 @@ const filteredPages = computed(() => {
   const matches = source.filter(
     (p) =>
       (selectedSubject.value === 'all' || p.subject === selectedSubject.value) &&
-      (selectedSubject.value !== 'Sách' ||
-        selectedBookCategory.value === 'all' ||
-        p.topic === selectedBookCategory.value) &&
+      (selectedTopic.value === 'all' || p.topic === selectedTopic.value) &&
       (!q || p.searchKey.includes(q)),
   )
   const order = pinOrder.value
@@ -294,7 +302,7 @@ const pagedPages = computed(() => {
   return filteredPages.value.slice(start, start + itemsPerPage.value)
 })
 
-watch([selectedSubject, selectedBookCategory, search, onlyTodo], () => {
+watch([selectedSubject, selectedTopic, search, onlyTodo], () => {
   currentPage.value = 1
 })
 </script>
@@ -393,20 +401,26 @@ watch([selectedSubject, selectedBookCategory, search, onlyTodo], () => {
         </button>
       </div>
 
-      <div v-if="selectedSubject === 'Sách'" class="flex flex-wrap gap-1.5">
+      <!-- Subfolder filter: shown once a folder (or Sách) is picked -->
+      <div v-if="topics.length" class="flex flex-wrap gap-1.5">
         <button
-          v-for="category in ['all', ...bookCategories]"
-          :key="category"
+          v-for="topic in ['all', ...topics]"
+          :key="topic"
           type="button"
           class="rounded-full border px-2.5 py-1 text-xs transition-colors cursor-pointer"
           :class="
-            selectedBookCategory === category
-              ? 'bg-pink-600 border-pink-600 text-white'
-              : 'border-pink-300/50 hover:bg-pink-500/20'
+            selectedSubject === 'Sách'
+              ? selectedTopic === topic
+                ? 'bg-pink-600 border-pink-600 text-white'
+                : 'border-pink-300/50 hover:bg-pink-500/20'
+              : selectedTopic === topic
+                ? 'bg-purple-600 border-purple-600 text-white'
+                : 'border-purple-300/50 hover:bg-purple-500/20'
           "
-          @click="selectedBookCategory = category"
+          :aria-pressed="selectedTopic === topic"
+          @click="selectedTopic = topic"
         >
-          {{ category === 'all' ? 'Tất cả nhóm' : category }}
+          {{ topic === 'all' ? 'Tất cả nhóm' : topic }}
         </button>
       </div>
 
