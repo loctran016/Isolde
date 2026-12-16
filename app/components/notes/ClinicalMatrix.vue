@@ -8,7 +8,9 @@
  *
  * Nothing is added behind your back: filters only appear when the YAML lists them in
  * `filters: [display, group, course]`. A block is either one matrix (columns + rows at the
- * top level) or several matrices behind clickable tab boxes (`tabs: [...]`).
+ * top level) or several matrices behind clickable tab boxes (`tabs: [...]`). A matrix (or a
+ * tab) can also be split into sibling sections with `sections: [...]`, each with its own
+ * `title`, `columns` and `rows`.
  */
 import { computed, reactive, ref } from 'vue'
 import { parse as parseYaml } from 'yaml'
@@ -139,7 +141,7 @@ function toCell(raw: unknown): Cell {
   return { items: [] }
 }
 
-function parseBlock(t: any, warnings: string[]): Tab {
+function parseBlock(t: any, warnings: string[]): Block {
   const columns: Col[] = (Array.isArray(t?.columns) ? t.columns : []).map((c: any, i: number) => {
     const o = typeof c === 'string' ? { label: c } : (c ?? {})
     return {
@@ -183,13 +185,18 @@ function parseBlock(t: any, warnings: string[]): Tab {
 }
 
 function parseTab(t: any, warnings: string[]): Tab {
-  const raw: any[] = Array.isArray(t?.sections) && t.sections.length ? t.sections : [t]
+  const hasSections = Array.isArray(t?.sections) && t.sections.length > 0
+  const raw: any[] = hasSections ? t.sections : [t]
   return {
     label: asText(t.label) || undefined,
     sub: asText(t.sub) || undefined,
     caption: asText(t.caption) || undefined,
     min: t.layout?.min ? asNum(t.layout.min, 0) || undefined : undefined,
-    blocks: raw.map((b) => parseBlock(b, warnings)),
+    blocks: raw.map((b) => {
+      const blk = parseBlock(b, warnings)
+      // without `sections` the block is the tab itself: its `title` belongs to the page, not to a section
+      return hasSections ? blk : { ...blk, title: undefined }
+    }),
   }
 }
 
@@ -518,7 +525,7 @@ const warn = computed(() => (import.meta.dev ? (model.value?.warnings ?? []) : [
               >
                 <div aria-hidden="true" />
                 <div
-                  v-for="c in view.columns"
+                  v-for="c in b.columns"
                   :key="c.id"
                   class="cm-colhead"
                   :class="{ 'is-hl': c.highlight }"
@@ -530,7 +537,7 @@ const warn = computed(() => (import.meta.dev ? (model.value?.warnings ?? []) : [
                   <span v-if="c.sub" class="cm-colsub">{{ c.sub }}</span>
                 </div>
 
-                <template v-for="(s, si) in sections" :key="si">
+                <template v-for="(s, si) in b.sections" :key="si">
                   <div v-if="s.group" class="cm-group">{{ s.group }}</div>
 
                   <template v-for="r in s.rows" :key="r.key">
@@ -734,12 +741,20 @@ const warn = computed(() => (import.meta.dev ? (model.value?.warnings ?? []) : [
 .cm-scroll::-webkit-scrollbar {
   display: none;
 }
-.cm-blocks { min-width: var(--cm-min); }
-.cm-block-title {
-  margin: 14px 0 6px; padding: 4px 10px; border-radius: 8px;
-  font-weight: 500; color: var(--cm-accent-fg); background: var(--cm-accent-bg);
+.cm-blocks {
+  min-width: var(--cm-min);
 }
-.cm-block-title:first-child { margin-top: 0; }
+.cm-block-title {
+  margin: 14px 0 6px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  font-weight: 500;
+  color: var(--cm-accent-fg);
+  background: var(--cm-accent-bg);
+}
+.cm-block-title:first-child {
+  margin-top: 0;
+}
 .cm-grid {
   display: grid;
   grid-template-columns: var(--cm-head) repeat(var(--cm-cols), minmax(0, 1fr));
