@@ -48,13 +48,17 @@ interface IntroBox {
   sub?: string
   highlight: boolean
 }
+interface Block {
+  title?: string
+  columns: Col[]
+  rows: Row[]
+}
 interface Tab {
   label?: string
   sub?: string
   caption?: string
   min?: number
-  columns: Col[]
-  rows: Row[]
+  blocks: Block[]
 }
 interface Model {
   title?: string
@@ -75,22 +79,36 @@ interface Model {
 
 /* ------------------------------------------------------------- normalizing */
 const COURSE_ALIAS: Record<string, Course> = {
-  a: 'a', acute: 'a', cap: 'a', cấp: 'a',
-  c: 'c', chronic: 'c', man: 'c', mạn: 'c',
-  n: 'n', unclear: 'n',
-  x: 'x', none: 'x',
+  a: 'a',
+  acute: 'a',
+  cap: 'a',
+  cấp: 'a',
+  c: 'c',
+  chronic: 'c',
+  man: 'c',
+  mạn: 'c',
+  n: 'n',
+  unclear: 'n',
+  x: 'x',
+  none: 'x',
 }
 const asCourse = (v: unknown): Course | undefined =>
   v == null ? undefined : COURSE_ALIAS[String(v).trim().toLowerCase()]
 
 const DEFAULT_KINDS: Record<string, string> = { LS: 'Lâm sàng', CLS: 'Cận lâm sàng' }
 // legend text (can be overridden with `courseLabels`)
-const DEFAULT_LEGEND: Record<Course, string> = { a: 'Cấp', c: 'Mạn', n: 'Chưa nói rõ', x: 'Không liên quan' }
+const DEFAULT_LEGEND: Record<Course, string> = {
+  a: 'Cấp',
+  c: 'Mạn',
+  n: 'Chưa nói rõ',
+  x: 'Không liên quan',
+}
 // short text under a row name
 const COURSE_SHORT: Record<Course, string> = { a: 'Cấp', c: 'Mạn', n: 'Chưa rõ', x: '' }
 
 const asText = (v: unknown) => (v == null ? '' : String(v).trim())
-const asNum = (v: unknown, d: number) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : d)
+const asNum = (v: unknown, d: number) =>
+  Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : d
 
 function toItem(raw: unknown): Item | null {
   let text = ''
@@ -121,7 +139,7 @@ function toCell(raw: unknown): Cell {
   return { items: [] }
 }
 
-function parseTab(t: any, warnings: string[]): Tab {
+function parseBlock(t: any, warnings: string[]): Tab {
   const columns: Col[] = (Array.isArray(t?.columns) ? t.columns : []).map((c: any, i: number) => {
     const o = typeof c === 'string' ? { label: c } : (c ?? {})
     return {
@@ -144,7 +162,9 @@ function parseTab(t: any, warnings: string[]): Tab {
       const keyed = (o.cells ?? {}) as Record<string, unknown>
       for (const k of Object.keys(keyed)) {
         if (!colIds.has(k))
-          warnings.push(`Hàng "${asText(o.name)}": ô "${k}" không khớp cột nào (id cột: ${[...colIds].join(', ')}).`)
+          warnings.push(
+            `Hàng "${asText(o.name)}": ô "${k}" không khớp cột nào (id cột: ${[...colIds].join(', ')}).`,
+          )
       }
       columns.forEach((c) => (cells[c.id] = toCell(keyed[c.id])))
     }
@@ -159,19 +179,24 @@ function parseTab(t: any, warnings: string[]): Tab {
   })
   if (!rows.length) throw new Error('Thiếu `rows`.')
 
+  return { title: asText(t.title) || undefined, columns, rows }
+}
+
+function parseTab(t: any, warnings: string[]): Tab {
+  const raw: any[] = Array.isArray(t?.sections) && t.sections.length ? t.sections : [t]
   return {
     label: asText(t.label) || undefined,
     sub: asText(t.sub) || undefined,
     caption: asText(t.caption) || undefined,
     min: t.layout?.min ? asNum(t.layout.min, 0) || undefined : undefined,
-    columns,
-    rows,
+    blocks: raw.map((b) => parseBlock(b, warnings)),
   }
 }
 
 function normalize(src: string): Model {
   const doc = parseYaml(src) as Record<string, any> | null
-  if (!doc || typeof doc !== 'object') throw new Error('Nội dung ma trận trống hoặc không phải YAML.')
+  if (!doc || typeof doc !== 'object')
+    throw new Error('Nội dung ma trận trống hoặc không phải YAML.')
   const warnings: string[] = []
 
   const rawTabs: any[] | null = Array.isArray(doc.tabs) && doc.tabs.length ? doc.tabs : null
@@ -179,8 +204,16 @@ function normalize(src: string): Model {
 
   const head = asNum(doc.layout?.head, 96)
   const topMin = doc.layout?.min ? asNum(doc.layout.min, 0) || undefined : undefined
-  tabs.forEach((t) => (t.min = t.min ?? topMin ?? head + t.columns.length * 150))
-  const defaultTab = rawTabs ? Math.max(0, rawTabs.findIndex((t) => t?.default === true)) : 0
+  tabs.forEach(
+    (t) =>
+      (t.min = t.min ?? topMin ?? head + Math.max(...t.blocks.map((b) => b.columns.length)) * 150),
+  )
+  const defaultTab = rawTabs
+    ? Math.max(
+        0,
+        rawTabs.findIndex((t) => t?.default === true),
+      )
+    : 0
 
   const courseLabels = { ...DEFAULT_LEGEND }
   for (const [k, v] of Object.entries((doc.courseLabels ?? {}) as Record<string, unknown>)) {
@@ -235,24 +268,28 @@ const model = computed(() => parsed.value.model)
 /* -------------------------------------------------------------------- tabs */
 const active = ref(model.value?.defaultTab ?? 0)
 // the matrix currently shown (filters stay as the reader set them when switching tabs)
-const view = computed<Tab | undefined>(() => model.value?.tabs[active.value] ?? model.value?.tabs[0])
+const view = computed<Tab | undefined>(
+  () => model.value?.tabs[active.value] ?? model.value?.tabs[0],
+)
+
+const viewRows = computed(() => view.value?.blocks.flatMap((b) => b.rows) ?? [])
 
 /* ----------------------------------------------------------------- filters */
 const state = reactive({ display: 'all', group: 'all', course: 'all' })
 
 const kinds = computed(() => {
   const set = new Set<string>()
-  view.value?.rows.forEach((r) =>
+  viewRows.value.forEach((r) =>
     Object.values(r.cells).forEach((c) => c.items.forEach((i) => i.kind && set.add(i.kind))),
   )
   return [...set]
 })
 const groups = computed(
-  () => [...new Set((view.value?.rows ?? []).map((r) => r.group).filter(Boolean))] as string[],
+  () => [...new Set((viewRows.value ?? []).map((r) => r.group).filter(Boolean))] as string[],
 )
 const coursesPresent = computed(() => {
   const set = new Set<Course>()
-  view.value?.rows.forEach((r) => {
+  viewRows.value.forEach((r) => {
     if (r.course) set.add(r.course)
     Object.values(r.cells).forEach((c) => c.items.forEach((i) => i.course && set.add(i.course)))
   })
@@ -273,13 +310,19 @@ const filterDefs = computed<FilterDef[]>(() => {
       defs.push({
         key,
         label: 'Hiển thị',
-        options: [{ value: 'all', label: 'Cả hai' }, ...kinds.value.map((k) => ({ value: k, label: m.kindLabels[k] ?? k }))],
+        options: [
+          { value: 'all', label: 'Cả hai' },
+          ...kinds.value.map((k) => ({ value: k, label: m.kindLabels[k] ?? k })),
+        ],
       })
     } else if (key === 'group' && groups.value.length > 1) {
       defs.push({
         key,
         label: m.groupLabel,
-        options: [{ value: 'all', label: 'Tất cả' }, ...groups.value.map((g) => ({ value: g, label: g }))],
+        options: [
+          { value: 'all', label: 'Tất cả' },
+          ...groups.value.map((g) => ({ value: g, label: g })),
+        ],
       })
     } else if (key === 'course') {
       defs.push({
@@ -315,43 +358,62 @@ interface Section {
   rows: RowView[]
 }
 
-const sections = computed<Section[]>(() => {
+interface BlockView {
+  title?: string
+  columns: Col[]
+  sections: Section[]
+}
+
+const blockViews = computed<BlockView[]>(() => {
   const m = model.value
   const v = view.value
   if (!m || !v) return []
-  const out: Section[] = []
-  v.rows.forEach((row, idx) => {
-    if (m.filters.includes('group') && state.group !== 'all' && row.group !== state.group) return
-    const rv: RowView = {
-      key: `r${idx}`,
-      row,
-      cells: v.columns.map((col) => {
-        const cell = row.cells[col.id] ?? { items: [] }
-        const items = cell.items
-          .filter((i) => state.display === 'all' || !m.filters.includes('display') || i.kind === state.display || !i.kind)
-          .map((i) => ({
-            ...i,
-            dim: m.filters.includes('course') && state.course !== 'all' && (i.course ?? row.course ?? 'n') !== state.course,
-          }))
-        return { col, items, na: items.length ? undefined : cell.na }
-      }),
-    }
-    const last = out[out.length - 1]
-    if (last && last.group === row.group) last.rows.push(rv)
-    else out.push({ group: row.group, rows: [rv] })
+  return v.blocks.map((b) => {
+    const out: Section[] = []
+    b.rows.forEach((row, idx) => {
+      if (m.filters.includes('group') && state.group !== 'all' && row.group !== state.group) return
+      const rv: RowView = {
+        key: `r${idx}`,
+        row,
+        cells: b.columns.map((col) => {
+          const cell = row.cells[col.id] ?? { items: [] }
+          const items = cell.items
+            .filter(
+              (i) =>
+                state.display === 'all' ||
+                !m.filters.includes('display') ||
+                i.kind === state.display ||
+                !i.kind,
+            )
+            .map((i) => ({
+              ...i,
+              dim:
+                m.filters.includes('course') &&
+                state.course !== 'all' &&
+                (i.course ?? row.course ?? 'n') !== state.course,
+            }))
+          return { col, items, na: items.length ? undefined : cell.na }
+        }),
+      }
+      const last = out[out.length - 1]
+      if (last && last.group === row.group) last.rows.push(rv)
+      else out.push({ group: row.group, rows: [rv] })
+    })
+    return { title: b.title, columns: b.columns, sections: out }
   })
-  return out
 })
 
 const legend = computed(() => {
   const m = model.value
   if (!m) return []
   // `legend: [a, c, n, x]` pins the entries; otherwise show the ones present in the shown matrix
-  const list = m.legend ?? (['a', 'c', 'n', 'x'] as Course[]).filter((c) => coursesPresent.value.has(c))
+  const list =
+    m.legend ?? (['a', 'c', 'n', 'x'] as Course[]).filter((c) => coursesPresent.value.has(c))
   return list.map((c) => ({ course: c, label: m.courseLabels[c] }))
 })
 const hasFlag = computed(
-  () => !!view.value?.rows.some((r) => Object.values(r.cells).some((c) => c.items.some((i) => i.flag))),
+  () =>
+    !!viewRows.value.some((r) => Object.values(r.cells).some((c) => c.items.some((i) => i.flag))),
 )
 const noteText = computed(
   () => model.value?.note ?? (hasFlag.value ? 'Dấu * là chưa có trong sách, cần kiểm chứng.' : ''),
@@ -374,7 +436,9 @@ const warn = computed(() => (import.meta.dev ? (model.value?.warnings ?? []) : [
 <template>
   <div
     class="cm not-prose"
-    :style="model && view ? { '--cm-cols': view.columns.length, '--cm-head': model.head + 'px', '--cm-min': view.min + 'px' } : undefined"
+    :style="
+      model && view ? { '--cm-head': model.head + 'px', '--cm-min': view.min + 'px' } : undefined
+    "
   >
     <div v-if="parsed.error" class="cm-error" role="alert">
       <strong>Không đọc được ma trận.</strong> {{ parsed.error }}
@@ -388,7 +452,12 @@ const warn = computed(() => (import.meta.dev ? (model.value?.warnings ?? []) : [
       </div>
 
       <div v-if="model.intro.length || model.tabs.length > 1" class="cm-intro">
-        <div v-for="b in model.intro" :key="b.label" class="cm-intro-box" :class="{ 'is-hl': b.highlight }">
+        <div
+          v-for="b in model.intro"
+          :key="b.label"
+          class="cm-intro-box"
+          :class="{ 'is-hl': b.highlight }"
+        >
           <div class="cm-intro-label">{{ b.label }}</div>
           <div v-if="b.sub" class="cm-intro-sub">{{ b.sub }}</div>
         </div>
@@ -411,7 +480,13 @@ const warn = computed(() => (import.meta.dev ? (model.value?.warnings ?? []) : [
         </template>
       </div>
 
-      <div v-for="f in filterDefs" :key="f.key" class="cm-filter" role="group" :aria-label="f.label">
+      <div
+        v-for="f in filterDefs"
+        :key="f.key"
+        class="cm-filter"
+        role="group"
+        :aria-label="f.label"
+      >
         <span class="cm-filter-label">{{ f.label }}:</span>
         <button
           v-for="o in f.options"
@@ -426,53 +501,96 @@ const warn = computed(() => (import.meta.dev ? (model.value?.warnings ?? []) : [
         </button>
       </div>
 
-      <div class="cm-scroll overflow-x-scroll scrollbar-none" role="region" :aria-label="model.title || 'Ma trận'" tabindex="0">
-        <div class="cm-grid" :class="[`cm-cols-${model.columnStyle}`, `cm-cells-${model.cellStyle}`]">
-          <div aria-hidden="true" />
-          <div v-for="c in view.columns" :key="c.id" class="cm-colhead" :class="{ 'is-hl': c.highlight }">
-            <span class="cm-colname">
-              <i v-if="c.dot" class="cm-dot" :style="{ background: dotColor(c.dot) }" />
-              {{ c.label }}
-            </span>
-            <span v-if="c.sub" class="cm-colsub">{{ c.sub }}</span>
-          </div>
-
-          <template v-for="(s, si) in sections" :key="si">
-            <div v-if="s.group" class="cm-group">{{ s.group }}</div>
-
-            <template v-for="r in s.rows" :key="r.key">
-              <div class="cm-rowhead">
-                <span class="cm-rowname" :class="{ 'is-lg': r.row.sub || r.row.course }">
-                  <i v-if="r.row.dot" class="cm-dot cm-dot--inline" :style="{ background: dotColor(r.row.dot) }" />{{ r.row.name }}
-                </span>
-                <span v-if="r.row.sub" class="cm-rowsub">{{ r.row.sub }}</span>
-                <span v-if="r.row.course && COURSE_SHORT[r.row.course]" class="cm-rowsub cm-rowcourse">
-                  <i class="cm-dot" :style="{ background: courseVar(r.row.course) }" />{{ COURSE_SHORT[r.row.course] }}
-                </span>
-              </div>
-
+      <div
+        class="cm-scroll overflow-x-scroll scrollbar-none"
+        role="region"
+        :aria-label="model.title || 'Ma trận'"
+        tabindex="0"
+      >
+        <div class="cm-blocks">
+          <template v-for="(b, bi) in blockViews" :key="bi">
+            <template v-if="b.sections.length">
+              <div v-if="b.title" class="cm-block-title">{{ b.title }}</div>
               <div
-                v-for="c in r.cells"
-                :key="c.col.id"
-                class="cm-cell"
-                :class="{ 'cm-cell--na': !c.items.length && c.na !== undefined && c.na !== '' }"
+                class="cm-grid"
+                :class="[`cm-cols-${model.columnStyle}`, `cm-cells-${model.cellStyle}`]"
+                :style="{ '--cm-cols': b.columns.length }"
               >
-                <template v-if="c.items.length">
-                  <div v-for="(it, ii) in c.items" :key="ii" class="cm-item" :class="{ 'is-dim': it.dim, 'is-x': it.course === 'x' }">
-                    <i
-                      v-if="it.course"
-                      class="cm-dot cm-dot--item"
-                      :class="{ 'is-hollow': it.course === 'x' }"
-                      :style="{ '--c': courseVar(it.course) }"
-                    />
-                    <span class="cm-text">
-                      <span v-if="showTags && it.kind" class="cm-tag">{{ it.kind }}</span>{{ it.text
-                      }}<sup v-if="it.flag" class="cm-flag" title="Chưa có trong sách, cần kiểm chứng">*</sup>
-                    </span>
-                  </div>
+                <div aria-hidden="true" />
+                <div
+                  v-for="c in view.columns"
+                  :key="c.id"
+                  class="cm-colhead"
+                  :class="{ 'is-hl': c.highlight }"
+                >
+                  <span class="cm-colname">
+                    <i v-if="c.dot" class="cm-dot" :style="{ background: dotColor(c.dot) }" />
+                    {{ c.label }}
+                  </span>
+                  <span v-if="c.sub" class="cm-colsub">{{ c.sub }}</span>
+                </div>
+
+                <template v-for="(s, si) in sections" :key="si">
+                  <div v-if="s.group" class="cm-group">{{ s.group }}</div>
+
+                  <template v-for="r in s.rows" :key="r.key">
+                    <div class="cm-rowhead">
+                      <span class="cm-rowname" :class="{ 'is-lg': r.row.sub || r.row.course }">
+                        <i
+                          v-if="r.row.dot"
+                          class="cm-dot cm-dot--inline"
+                          :style="{ background: dotColor(r.row.dot) }"
+                        />{{ r.row.name }}
+                      </span>
+                      <span v-if="r.row.sub" class="cm-rowsub">{{ r.row.sub }}</span>
+                      <span
+                        v-if="r.row.course && COURSE_SHORT[r.row.course]"
+                        class="cm-rowsub cm-rowcourse"
+                      >
+                        <i class="cm-dot" :style="{ background: courseVar(r.row.course) }" />{{
+                          COURSE_SHORT[r.row.course]
+                        }}
+                      </span>
+                    </div>
+
+                    <div
+                      v-for="c in r.cells"
+                      :key="c.col.id"
+                      class="cm-cell"
+                      :class="{
+                        'cm-cell--na': !c.items.length && c.na !== undefined && c.na !== '',
+                      }"
+                    >
+                      <template v-if="c.items.length">
+                        <div
+                          v-for="(it, ii) in c.items"
+                          :key="ii"
+                          class="cm-item"
+                          :class="{ 'is-dim': it.dim, 'is-x': it.course === 'x' }"
+                        >
+                          <i
+                            v-if="it.course"
+                            class="cm-dot cm-dot--item"
+                            :class="{ 'is-hollow': it.course === 'x' }"
+                            :style="{ '--c': courseVar(it.course) }"
+                          />
+                          <span class="cm-text">
+                            <span v-if="showTags && it.kind" class="cm-tag">{{ it.kind }}</span
+                            >{{ it.text
+                            }}<sup
+                              v-if="it.flag"
+                              class="cm-flag"
+                              title="Chưa có trong sách, cần kiểm chứng"
+                              >*</sup
+                            >
+                          </span>
+                        </div>
+                      </template>
+                      <template v-else-if="c.na">{{ c.na }}</template>
+                      <span v-else class="cm-empty">—</span>
+                    </div>
+                  </template>
                 </template>
-                <template v-else-if="c.na">{{ c.na }}</template>
-                <span v-else class="cm-empty">—</span>
               </div>
             </template>
           </template>
@@ -481,7 +599,11 @@ const warn = computed(() => (import.meta.dev ? (model.value?.warnings ?? []) : [
 
       <div v-if="legend.length" class="cm-legend">
         <span v-for="l in legend" :key="l.course" class="cm-legend-item">
-          <i class="cm-dot" :class="{ 'is-hollow': l.course === 'x' }" :style="{ '--c': courseVar(l.course) }" />{{ l.label }}
+          <i
+            class="cm-dot"
+            :class="{ 'is-hollow': l.course === 'x' }"
+            :style="{ '--c': courseVar(l.course) }"
+          />{{ l.label }}
         </span>
         <span v-if="noteText">{{ noteText }}</span>
       </div>
@@ -612,11 +734,16 @@ const warn = computed(() => (import.meta.dev ? (model.value?.warnings ?? []) : [
 .cm-scroll::-webkit-scrollbar {
   display: none;
 }
+.cm-blocks { min-width: var(--cm-min); }
+.cm-block-title {
+  margin: 14px 0 6px; padding: 4px 10px; border-radius: 8px;
+  font-weight: 500; color: var(--cm-accent-fg); background: var(--cm-accent-bg);
+}
+.cm-block-title:first-child { margin-top: 0; }
 .cm-grid {
   display: grid;
   grid-template-columns: var(--cm-head) repeat(var(--cm-cols), minmax(0, 1fr));
   gap: 6px;
-  min-width: var(--cm-min);
 }
 
 /* column headers */
