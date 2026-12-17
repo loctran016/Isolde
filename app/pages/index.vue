@@ -39,12 +39,27 @@ const found = import.meta.glob('~/assets/memory/*.{jpg,jpeg,png,webp,avif}', {
   import: 'default',
 }) as Record<string, string>
 
-const photos = Object.entries(found)
-  .sort(([a], [b]) => b.localeCompare(a))   // ảnh mới nhất trước
-  .slice(0, 3)
-  .map(([, url]) => url)
+const allPhotos = Object.entries(found)
+  .sort(([a], [b]) => b.localeCompare(a)) // mới nhất trước
+  .map(([path, url]) => ({
+    src: url,
+    name: path.split('/').pop()!.replace(/\.[^.]+$/, ''), // tên file bỏ đuôi
+  }))
 
-const memories = notes.map((n, i) => ({ ...n, src: photos[i] }))
+// Ghép ghi chú theo thứ tự (notes[0] = ảnh mới nhất).
+// Ảnh nào không có ghi chú tương ứng → dùng tên file làm title, date/text rỗng.
+const memories = allPhotos.map((p, i) => {
+  const note = notes[i]
+  return {
+    src: p.src,
+    title: note?.title ?? p.name,
+    date: note?.date ?? '',
+    text: note?.text ?? '',
+  }
+})
+
+// Tile preview: chỉ 3 ảnh mới nhất
+const tiles = memories.slice(0, 3)
 
 const open = ref<number | null>(null)
 const cur = computed(() => memories[open.value ?? 0]!)
@@ -149,7 +164,7 @@ const reveal = (i = 0, x = 0) => ({
 
       <Motion v-bind="reveal(1)" class="grid aspect-[4/3] grid-cols-2 grid-rows-2 gap-3">
         <button
-          v-for="(m, i) in memories"
+          v-for="(m, i) in tiles"
           :key="i"
           type="button"
           class="tile tile-idle group overflow-hidden focus-visible:ring-2 ring-island-accent"
@@ -167,6 +182,12 @@ const reveal = (i = 0, x = 0) => ({
           <span v-else class="grid size-full place-items-center">
             <span class="i-tabler-photo text-4xl text-island-accent/60 dark:text-island-lilac/60" />
           </span>
+            <span
+    v-if="i === tiles.length - 1 && memories.length > tiles.length"
+    class="pointer-events-none absolute bottom-2 right-2 rounded-full bg-black/70 px-2 py-0.5 text-xs font-medium text-white backdrop-blur"
+  >
+    +{{ memories.length - tiles.length }}
+  </span>
         </button>
       </Motion>
     </section>
