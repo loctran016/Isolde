@@ -13,13 +13,13 @@ useHead({
 
 <template>
   <div
-    class="w-full bg-stone-50 text-stone-900 dark:bg-stone-900 dark:text-gray-100 font-sans app-shell flex flex-col overflow-hidden"
+    class="w-full bg-stone-50 text-stone-900 dark:bg-island-night dark:text-gray-100 font-sans app-shell flex flex-col overflow-hidden"
   >
     <img
       src="/blob-bg.svg"
       alt=""
       aria-hidden="true"
-      class="fixed inset-0 w-full h-full object-cover object-top-left z-0 opacity-60 dark:opacity-60 pointer-events-none"
+      class="fixed inset-0 w-full h-full object-cover object-top-left z-0 opacity-50 dark:opacity-35 pointer-events-none"
     />
 
     <ScrollAreaRoot
@@ -32,11 +32,11 @@ useHead({
       <ScrollAreaViewport class="w-full h-full" style="overflow-y: scroll">
         <header class="sticky top-0 z-20 border-b border-white/40 dark:border-white/10">
           <!-- Status-bar strip: tinted, but no backdrop-filter -->
-          <div class="h-[env(safe-area-inset-top)] bg-pink-100/30 dark:bg-pink-700/30" />
+          <div class="h-[env(safe-area-inset-top)] bg-pink-100/30 dark:bg-island-night/60" />
 
           <!-- Header bar: the blur lives here, below the strip -->
           <div
-            class="h-[var(--header-height)] flex items-center bg-white/30 dark:bg-stone-700/30 backdrop-blur-xl backdrop-saturate-150"
+            class="h-[var(--header-height)] flex items-center bg-white/30 dark:bg-island-night/55 backdrop-blur-xl backdrop-saturate-150"
           >
             <div
               class="w-full md:max-w-95% lg:max-w-6xl mx-auto flex items-center justify-between gap-4 px-4"
@@ -64,7 +64,7 @@ useHead({
         orientation="vertical"
       >
         <ScrollAreaThumb
-          class="flex-1 bg-purple-500/40 hover:bg-purple-500/70 dark:bg-purple-400/30 dark:hover:bg-purple-400/60 rounded-full relative before:content-empty before:absolute before:top-1/2 before:left-1/2 before:-translate-x-1/2 before:-translate-y-1/2 before:w-full before:h-full before:min-w-44px before:min-h-44px"
+          class="flex-1 bg-purple-500/40 hover:bg-purple-500/70 dark:bg-island-lilac/30 dark:hover:bg-island-lilac/60 rounded-full relative before:content-empty before:absolute before:top-1/2 before:left-1/2 before:-translate-x-1/2 before:-translate-y-1/2 before:w-full before:h-full before:min-w-44px before:min-h-44px"
         />
       </ScrollAreaScrollbar>
     </ScrollAreaRoot>
@@ -117,6 +117,6 @@ html {
   background-color: #fafaf9; /* stone-50; use #fff7ed (orange-50) in the note layout */
 }
 html.dark {
-  background-color: #1c1917; /* stone-900; use #0f172a (slate-900) in the note layout */
+  background-color: #150d28; /* island-night; use #0f172a (slate-900) in the note layout */
 }
 </style>
