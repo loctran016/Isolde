@@ -35,10 +35,9 @@ const themeLabel = computed(() => {
   return 'Theme: light'
 })
 const buttonClass = computed(() => {
-  if (themePref.value === 'system')
-    return 'hover:text-pink-700 hover:bg-pink-400/40 dark:hover:text-pink-400 dark:hover:bg-pink-600/30'
-  if (themePref.value === 'dark') return 'hover:bg-stone-100/10 hover:text-white'
-  if (themePref.value === 'light') return 'hover:bg-orange-100/50 hover:text-orange-400'
+  if (themePref.value === 'system') return 'nav-hover'
+  if (themePref.value === 'dark') return 'hover:bg-white/10 hover:text-white'
+  if (themePref.value === 'light') return 'hover:bg-orange-100/50 hover:text-orange-500'
   return ''
 })
 
@@ -53,15 +52,15 @@ const showLogin = computed(() => !user.value && isBelowLaptop.value)
 </script>
 <template>
   <ul
-    class="flex gap-1 sm:gap-1.5 items-center justify-center rounded-full border dark:border-white/10 bg-white/20 dark:bg-stone-500/20 backdrop-blur-md p-.75 sm:p-1 text-lg"
-    :class="props.type === 'notes' ? 'border-stone/40' : 'border-white/40'"
+    class="navbar dark:border-white/10"
+    :class="props.type === 'notes' ? 'border-island-accent/20' : 'border-white/60'"
   >
     <li v-for="item in visibleNavItems" :key="item.to">
       <NuxtLink
         :to="item.to"
         :aria-label="item.label"
         :title="item.label"
-        active-class="bg-stone-800/10 dark:bg-stone-100/10"
+        active-class="nav-active"
         class="block rounded-full transition-colors"
       >
         <IconNavBarWrapper>
@@ -75,7 +74,7 @@ const showLogin = computed(() => !user.value && isBelowLaptop.value)
     <div class="i-solar:health-bold hidden" />
     <div class="i-solar:notes-bold hidden" />
     <Separator
-      class="bg-purple-300/40 self-stretch mx-.75 my-1.5 sm:mx-1 sm:my-2 data-[orientation=vertical]:w-px"
+      class="bg-island-accent/20 dark:bg-white/15 self-stretch mx-.75 my-1.5 sm:mx-1 sm:my-2 data-[orientation=vertical]:w-px"
       decorative
       orientation="vertical"
     />
@@ -110,7 +109,7 @@ const showLogin = computed(() => !user.value && isBelowLaptop.value)
           to="/login"
           aria-label="Login"
           title="Login"
-          active-class="bg-stone-800/10 dark:bg-stone-100/10"
+          active-class="nav-active"
           class="block rounded-full transition-colors"
         >
           <IconNavBarWrapper>
