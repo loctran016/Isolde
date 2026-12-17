@@ -5,7 +5,7 @@ import { DialogClose, DialogContent, DialogDescription, DialogOverlay, DialogPor
 useSeoMeta({ title: 'Lộc' })
 
 // ───────── Nội dung: sửa ở đây ─────────
-const avatar = '/me.svg' // SVG chân dung → public/me.svg (nên là hình có nền trong suốt)
+const avatar = '/home/avatar.jpeg' // SVG chân dung → public/me.svg (nên là hình có nền trong suốt)
 const links = [
   { icon: 'i-tabler-brand-facebook', label: 'Facebook', href: 'https://facebook.com/' },
   { icon: 'i-tabler-brand-github', label: 'GitHub', href: 'https://github.com/' },
