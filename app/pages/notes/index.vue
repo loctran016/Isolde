@@ -312,7 +312,7 @@ watch([selectedSubject, selectedTopic, search, onlyTodo], () => {
   <div class="i-healthicons:gastroenterology hidden"></div>
   <div class="i-healthicons:medicines-24px hidden"></div>
   <main class="mx-auto pb-24 md:pb-4 w-full max-w-6xl px-3 md:px-6">
-    <div class="my-4 lg:my-6 space-y-4 panel">
+    <div class="my-4 lg:my-6 space-y-4">
       <!-- Search -->
       <div class="relative">
         <span

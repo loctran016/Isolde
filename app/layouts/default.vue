@@ -67,7 +67,7 @@ watch(
       src="/blob-bg.svg"
       alt=""
       aria-hidden="true"
-      class="fixed inset-0 w-full h-full object-cover object-top-left z-0 opacity-40 dark:opacity-60 pointer-events-none"
+      class="fixed inset-0 w-full h-full object-cover object-top-left z-0 opacity-10 dark:opacity-12 pointer-events-none"
     />
     <!-- Fine film grain over the background; the glass panels blur it, so only the page itself looks grainy -->
     <div aria-hidden="true" class="grain fixed inset-0 z-0 pointer-events-none" />
