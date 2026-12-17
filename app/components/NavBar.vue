@@ -44,13 +44,11 @@ const buttonClass = computed(() => {
 })
 
 const visibleNavItems = computed(() =>
-  navItems.filter((item) => !['/musical', '/gallery', '/habit', '/medic'].includes(item.to)),
+  navItems.filter((item) => !['/musical', '/gallery', '/habit', '/medic','/meditate'].includes(item.to)),
 )
 
-// --- Login link: only for signed-out users on screens below "laptop" (lg, 1024px) ---
 const user = useSupabaseUser()
-const isBelowLaptop = useMediaQuery('(max-width: 1023px)')
-const showLogin = computed(() => !user.value && isBelowLaptop.value)
+const showLogin = computed(() => !user.value)
 </script>
 <template>
   <ul

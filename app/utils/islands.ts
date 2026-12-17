@@ -57,6 +57,14 @@ export const ISLANDS: Island[] = [
     description: 'Skincare, walks, and weekly habits, tracked.',
   },
   {
+    key: 'old',
+    path: '/old',
+    navLabel: 'Old',
+    pageTitle: 'Olds Island',
+    titleIcon: 'i-solar:alarm-broken',
+    description: 'Old friends.',
+  },
+  {
     key: 'meditate',
     path: '/meditate',
     navLabel: 'Meditate',

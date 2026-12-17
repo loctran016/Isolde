@@ -1,443 +1,295 @@
 <script setup lang="ts">
-import type { DateValue } from '@internationalized/date'
-import {
-  CheckboxIndicator,
-  CheckboxRoot,
-  EditableArea,
-  EditableInput,
-  EditablePreview,
-  EditableRoot,
-} from 'reka-ui'
+import { Motion } from 'motion-v'
+import { DialogClose, DialogContent, DialogDescription, DialogOverlay, DialogPortal, DialogRoot, DialogTitle } from 'reka-ui'
 
-const TIME_ZONE = 'Asia/Ho_Chi_Minh'
+useSeoMeta({ title: 'Lộc' })
 
-const date = shallowRef<DateValue>()
-onMounted(async () => {
-  const { today } = await import('@internationalized/date')
-  date.value = today(TIME_ZONE)
+// ───────── Nội dung: sửa ở đây ─────────
+const avatar = '/me.svg' // SVG chân dung → public/me.svg (nên là hình có nền trong suốt)
+const links = [
+  { icon: 'i-tabler-brand-facebook', label: 'Facebook', href: 'https://facebook.com/' },
+  { icon: 'i-tabler-brand-github', label: 'GitHub', href: 'https://github.com/' },
+]
+const intro =
+  'Dạ con chào cô/chú, con là sinh viên Y3 đến từ trường ĐH Y Dược TP.HCM, hôm nay con xin phép đến hỏi bệnh mình ạ...'
+const thisYear = new Date().getFullYear()
+const timeline = [
+  { when: '2020', title: 'Lớp 9/4 thầy Lập mãi nhớ' },
+  { when: '2021 – 2024', title: '10 Toán tại PTNK', sub: 'Đội tuyển Sinh 2223 mãi iu' },
+  { when: '2024 – 2026', title: 'Đại học Y Dược TP.HCM' },
+]
+// Ghi chú kế bên ảnh (thứ tự = ảnh mới nhất → cũ hơn)
+const notes = [
+  { title: 'Kỉ niệm 1', date: 'dd/mm/yyyy', text: 'Viết kỉ niệm đáng nhớ ở đây.' },
+  { title: 'Kỉ niệm 2', date: 'dd/mm/yyyy', text: 'Viết kỉ niệm đáng nhớ ở đây.' },
+  { title: 'Kỉ niệm 3', date: 'dd/mm/yyyy', text: 'Viết kỉ niệm đáng nhớ ở đây.' },
+]
+const projects = [
+  { icon: 'i-tabler-notebook', name: 'Notes Island', desc: 'Ghi chú y khoa tiếng Việt, dùng mượt trên cả iPad.', tags: ['Nuxt', 'UnoCSS'] },
+  { icon: 'i-tabler-flask', name: 'Dự án 2', desc: 'Mô tả ngắn về dự án.', tags: ['Tag'] },
+  { icon: 'i-tabler-stethoscope', name: 'Dự án 3', desc: 'Mô tả ngắn về dự án.', tags: ['Tag'] },
+]
+
+// ───────── Ảnh: lấy 3 ảnh mới nhất trong public/memory ─────────
+// Đặt tên file theo ngày (2025-03-14-xxx.jpg) để sắp xếp theo thời gian.
+const found = import.meta.glob('/public/memory/*.{jpg,jpeg,png,webp,avif}', {
+  eager: true,
+  query: '?url',
+  import: 'default',
+}) as Record<string, string>
+const photos = Object.keys(found).sort().reverse().slice(0, 3).map((k) => found[k])
+const memories = notes.map((n, i) => ({ ...n, src: photos[i] as string | undefined }))
+
+const open = ref<number | null>(null)
+const cur = computed(() => memories[open.value ?? 0]!)
+const step = (d: number) => {
+  if (open.value !== null) open.value = (open.value + d + memories.length) % memories.length
+}
+
+// ───────── Hiệu ứng gõ chữ ─────────
+const typed = ref('')
+const reduce = usePreferredReducedMotion()
+const { pause, resume } = useIntervalFn(
+  () => {
+    typed.value = intro.slice(0, typed.value.length + 1)
+    if (typed.value === intro) pause()
+  },
+  45,
+  { immediate: false },
+)
+const { start } = useTimeoutFn(resume, 700, { immediate: false })
+onMounted(() => (reduce.value === 'reduce' ? (typed.value = intro) : start()))
+
+// ───────── Bóng tím phía sau ảnh ─────────
+const echoes = [
+  { x: '-5%', y: '4%', o: 0.5, d: '0s' },
+  { x: '-10%', y: '8%', o: 0.3, d: '-2.3s' },
+  { x: '-15%', y: '12%', o: 0.15, d: '-4.6s' },
+]
+
+// ───────── Hiện dần khi cuộn tới ─────────
+const reveal = (i = 0, x = 0) => ({
+  initial: { opacity: 0, y: 28, x },
+  whileInView: { opacity: 1, y: 0, x: 0 },
+  inViewOptions: { once: true, amount: 0.25 },
+  transition: { duration: 0.6, delay: i * 0.12, ease: 'easeOut' },
 })
-
-const island = getIsland('/')!
-
-useHead({
-  title: island.pageTitle,
-  meta: [{ name: 'description', content: island.description }],
-})
-
-definePageMeta({ title: island.pageTitle, titleIcon: island.titleIcon })
-
-// SUPABASE DATA
-
-const supabase = useSupabaseClient()
-
-interface CalendarEvent {
-  id: number
-  event: string
-  location: string
-  date: string
-  created_at: string
-  type: string
-}
-
-interface TodoItem {
-  id: number
-  task: string
-  done: boolean
-  type: 'task' | 'event'
-  due_date: string | null
-  created_at: string
-}
-
-function readLocalCache<T>(key: string): T | undefined {
-  if (!import.meta.client) return undefined
-  try {
-    const raw = localStorage.getItem(key)
-    return raw ? (JSON.parse(raw) as T) : undefined
-  } catch {
-    return undefined
-  }
-}
-
-function writeLocalCache<T>(key: string, value: T) {
-  if (!import.meta.client) return
-  try {
-    localStorage.setItem(key, JSON.stringify(value))
-  } catch {}
-}
-
-const { data: events } = useLazyAsyncData(
-  'exams',
-  async () => {
-    const { data, error } = await supabase.from('exams').select('id, event, location, date, type')
-    if (error) throw error
-    const rows = data as CalendarEvent[]
-    writeLocalCache('isolde:cache:exams', rows)
-    return rows
-  },
-  {
-    server: false,
-    default: () => readLocalCache<CalendarEvent[]>('isolde:cache:exams') ?? [],
-  },
-)
-
-const { data: todosData, status: todoStatus } = useLazyAsyncData(
-  'todo',
-  async () => {
-    const { data, error } = await supabase
-      .from('todo')
-      .select('id, task, done, type, due_date, created_at')
-      .order('created_at', { ascending: true })
-    if (error) throw error
-    const rows = data as TodoItem[]
-    writeLocalCache('isolde:cache:todo', rows)
-    return rows
-  },
-  {
-    server: false,
-    default: () => readLocalCache<TodoItem[]>('isolde:cache:todo') ?? [],
-  },
-)
-
-const todos = ref<TodoItem[]>([])
-watch(
-  todosData,
-  (value) => {
-    if (value) todos.value = [...value]
-  },
-  { immediate: true },
-)
-
-const taskTodos = computed(() => todos.value.filter((t) => t.type === 'task' || !t.type))
-
-const newTaskText = ref('')
-const addingTodo = ref(false)
-
-async function addTodo() {
-  const task = newTaskText.value.trim()
-  if (!task) return
-
-  addingTodo.value = true
-  try {
-    const { data, error } = await supabase
-      .from('todo')
-      .insert({ task, done: false, type: 'task' })
-      .select('id, task, done, type, due_date, created_at')
-      .single()
-
-    if (error) throw error
-    todos.value.push(data as TodoItem)
-    writeLocalCache('isolde:cache:todo', todos.value)
-    newTaskText.value = ''
-  } catch (e) {
-    console.error('Failed to add todo', e)
-  } finally {
-    addingTodo.value = false
-  }
-}
-
-// --- Toggle / Edit / Delete ---
-
-async function toggleDone(todo: TodoItem, value: boolean) {
-  const previous = todo.done
-  todo.done = value
-  writeLocalCache('isolde:cache:todo', todos.value)
-  const { error } = await supabase.from('todo').update({ done: value }).eq('id', todo.id)
-  if (error) {
-    todo.done = previous
-    writeLocalCache('isolde:cache:todo', todos.value)
-    console.error('Failed to update todo', error)
-  }
-}
-
-async function saveTaskText(todo: TodoItem, value: string) {
-  const trimmed = value.trim()
-  if (!trimmed || trimmed === todo.task) return
-
-  const previous = todo.task
-  todo.task = trimmed
-  writeLocalCache('isolde:cache:todo', todos.value)
-  const { error } = await supabase.from('todo').update({ task: trimmed }).eq('id', todo.id)
-  if (error) {
-    todo.task = previous
-    writeLocalCache('isolde:cache:todo', todos.value)
-    console.error('Failed to update todo text', error)
-  }
-}
-
-async function removeTodo(todo: TodoItem) {
-  const index = todos.value.findIndex((t) => t.id === todo.id)
-  if (index === -1) return
-
-  const [removed] = todos.value.splice(index, 1)
-  writeLocalCache('isolde:cache:todo', todos.value)
-  const { error } = await supabase.from('todo').delete().eq('id', todo.id)
-  if (error) {
-    todos.value.splice(index, 0, removed)
-    writeLocalCache('isolde:cache:todo', todos.value)
-    console.error('Failed to delete todo', error)
-  }
-}
 </script>
 
 <template>
-  <div
-    class="flex flex-col gap-3 sm:gap-4 p-3 sm:p-4 lt-sm:my-2 mx-auto font-sans dark:text-gray-100"
-  >
-    <!-- Advice: luôn nằm trên cùng, full-width -->
-    <LazyHomeAdvice />
-
-    <!--
-      HÀNG 1 (desktop cao lg:h-[25rem] = 400px):
-      Calendar | To-do + Gallery/Music. Chiều cao hàng chỉnh ở đúng 1 chỗ này.
-    -->
-    <div class="grid grid-cols-1 lg:grid-cols-2 lg:grid-rows-1 gap-3 sm:gap-4 lg:h-[25rem]">
-      <!-- Cột trái: Calendar -->
-      <div class="min-w-0 lg:h-full">
-        <!-- Calendar: lazy-loaded to defer reka-ui Calendar + @internationalized/date ~200 kB -->
-        <LazyHomeCalendar
-          v-if="date"
-          :events="events ?? []"
-          :default-date="date"
-          class="sm:text-lg card lg:h-full"
-        >
-          <template #fallback>
-            <div class="card min-h-64 lg:h-full animate-pulse bg-white/20 dark:bg-stone-700/20" />
-          </template>
-        </LazyHomeCalendar>
-        <div
-          v-else
-          class="card min-h-64 lg:h-full animate-pulse bg-white/20 dark:bg-stone-700/20"
+  <div class="mx-auto w-full max-w-6xl px-4 text-island-ink dark:text-white">
+    <!-- 1. Hello -->
+    <section class="hero flex flex-col items-center justify-center gap-10 py-10 lg:flex-row lg:gap-16">
+      <Motion v-bind="reveal(0)" class="relative aspect-square w-64 shrink-0 sm:w-80 lg:w-[min(26rem,55svh)]">
+        <span
+          v-for="(g, i) in echoes"
+          :key="i"
+          class="echo absolute inset-0 bg-island-accent"
+          :style="{ '--mask': `url(${avatar})`, '--x': g.x, '--y': g.y, opacity: g.o, animationDelay: g.d }"
         />
+        <img :src="avatar" alt="Lộc" class="relative size-full object-contain" />
+      </Motion>
+
+      <div class="max-w-xl text-center lg:text-left">
+        <Motion as="h1" v-bind="reveal(1)" class="font-head text-4xl font-semibold lg:text-5xl">
+          Xin chào, mình là
+          <span class="name text-island-accent dark:text-island-lilac">Lộc</span>
+        </Motion>
+
+        <Motion as="p" v-bind="reveal(2)" class="mt-5 grid text-lg leading-relaxed opacity-60" :aria-label="intro">
+          <!-- bản ẩn giữ chỗ để khung chữ không giật khi đang gõ -->
+          <span class="invisible col-start-1 row-start-1" aria-hidden="true">{{ intro }}</span>
+          <span class="col-start-1 row-start-1" aria-hidden="true">{{ typed }}<i class="caret" /></span>
+        </Motion>
+
+        <Motion v-bind="reveal(3)" class="mt-8 flex flex-wrap items-center justify-center gap-3 lg:justify-start">
+          <span class="text-sm opacity-70">Tìm hiểu thêm về mình tại:</span>
+          <a v-for="l in links" :key="l.label" :href="l.href" target="_blank" rel="noopener" class="pill pill-idle">
+            <span :class="l.icon" />{{ l.label }}
+          </a>
+        </Motion>
+      </div>
+    </section>
+
+    <!-- 2. Kỉ niệm -->
+    <section class="grid items-center gap-12 py-20 lg:grid-cols-2">
+      <div>
+        <Motion as="h2" v-bind="reveal()" class="font-head text-4xl font-semibold">Kỉ niệm</Motion>
+        <Motion as="p" v-bind="reveal(1)" class="mt-1 font-head text-xl text-island-accent dark:text-island-lilac">
+          2020 – {{ thisYear }}
+        </Motion>
+
+        <ol class="relative mt-8 space-y-8 pl-8">
+          <!-- đường nối vẽ dần từ trên xuống -->
+          <Motion
+            as="span"
+            class="absolute bottom-2 left-[7px] top-2 w-0.5 origin-top bg-island-accent/40 dark:bg-island-lilac/40"
+            :initial="{ scaleY: 0 }"
+            :while-in-view="{ scaleY: 1 }"
+            :in-view-options="{ once: true, amount: 0.2 }"
+            :transition="{ duration: 1.2, ease: 'easeInOut' }"
+          />
+          <Motion v-for="(t, i) in timeline" :key="t.when" as="li" v-bind="reveal(i + 1, -20)" class="relative">
+            <span
+              class="absolute -left-8 top-1 size-4 rounded-full border-2 border-island-accent bg-island-mist dark:border-island-lilac dark:bg-island-night"
+              :class="i === timeline.length - 1 && 'bg-island-accent! dark:bg-island-lilac!'"
+            />
+            <p class="font-head text-sm text-island-accent dark:text-island-lilac">{{ t.when }}</p>
+            <p class="text-lg font-semibold">{{ t.title }}</p>
+            <p v-if="t.sub" class="text-sm opacity-70">{{ t.sub }}</p>
+          </Motion>
+        </ol>
       </div>
 
-      <!-- Cột phải: To-do (phần còn lại) / Gallery + Music (h-20) -->
-      <div class="flex flex-col gap-3 sm:gap-4 min-w-0 lg:h-full lg:min-h-0">
-        <!-- Todo: chiếm phần còn lại của cột, danh sách cuộn bên trong -->
-        <div
-          class="card text-lg p-6 shadow-sm border flex flex-col gap-3 overflow-hidden lg:flex-1 lg:min-h-0"
+      <Motion v-bind="reveal(1)" class="grid aspect-[4/3] grid-cols-2 grid-rows-2 gap-3">
+        <button
+          v-for="(m, i) in memories"
+          :key="i"
+          type="button"
+          class="tile tile-idle group overflow-hidden focus-visible:ring-2 ring-island-accent"
+          :class="i === 0 && 'row-span-2'"
+          :aria-label="`Xem ${m.title}`"
+          @click="open = i"
         >
-          <!-- Header - static -->
-          <div class="flex items-center justify-between shrink-0">
-            <h2 class="card-title">
-              <div class="i-mdi:text-box-edit" />
-              To-do
-            </h2>
-            <span class="text-xs opacity-50">{{ taskTodos.length }} items</span>
+          <img
+            v-if="m.src"
+            :src="m.src"
+            :alt="m.title"
+            loading="lazy"
+            class="size-full object-cover transition-transform duration-500 group-hover:scale-105"
+          />
+          <span v-else class="grid size-full place-items-center">
+            <span class="i-tabler-photo text-4xl text-island-accent/60 dark:text-island-lilac/60" />
+          </span>
+        </button>
+      </Motion>
+    </section>
+
+    <!-- 3. Dự án -->
+    <section class="pb-24 pt-10">
+      <Motion as="h2" v-bind="reveal()" class="font-head text-4xl font-semibold">Dự án</Motion>
+      <div class="mt-8 flex flex-wrap gap-4">
+        <Motion
+          v-for="(p, i) in projects"
+          :key="p.name"
+          as="article"
+          v-bind="reveal(i)"
+          class="panel flex min-w-64 flex-1 basis-72 flex-col gap-3"
+        >
+          <span :class="p.icon" class="text-3xl text-island-accent dark:text-island-lilac" />
+          <h3 class="font-head text-xl font-semibold">{{ p.name }}</h3>
+          <p class="opacity-80">{{ p.desc }}</p>
+          <div class="mt-auto flex flex-wrap gap-2 pt-2">
+            <span v-for="t in p.tags" :key="t" class="rounded-md bg-island-accent/10 px-2 py-0.5 text-xs dark:bg-white/6">
+              {{ t }}
+            </span>
+          </div>
+        </Motion>
+      </div>
+    </section>
+
+    <!-- Xem ảnh + kỉ niệm bên cạnh -->
+    <DialogRoot :open="open !== null" @update:open="(v) => { if (!v) open = null }">
+      <DialogPortal>
+        <DialogOverlay class="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm" />
+        <DialogContent
+          class="dlg fixed left-1/2 top-1/2 z-50 grid max-h-[90svh] w-[min(62rem,92vw)] -translate-x-1/2 -translate-y-1/2 gap-5 overflow-auto rounded-3xl border border-white/70 bg-island-mist p-4 text-island-ink shadow-2xl md:grid-cols-5 lg:p-6 dark:border-white/12 dark:bg-island-panel dark:text-white"
+          @keydown.left.prevent="step(-1)"
+          @keydown.right.prevent="step(1)"
+        >
+          <div class="md:col-span-3">
+            <img v-if="cur.src" :src="cur.src" :alt="cur.title" class="aspect-[4/3] w-full rounded-2xl object-cover" />
+            <div v-else class="grid aspect-[4/3] place-items-center rounded-2xl bg-island-accent/10 dark:bg-white/6">
+              <span class="i-tabler-photo text-6xl text-island-accent/50 dark:text-island-lilac/60" />
+            </div>
           </div>
 
-          <!-- TASKS (no due date) -->
-          <section class="flex flex-col flex-1 min-h-0">
-            <h3
-              class="text-xs font-medium opacity-50 uppercase tracking-wider mb-2 flex items-center gap-2 shrink-0"
-            >
-              <div class="i-mdi:checkbox-outline text-sm" />
-              Tasks
-            </h3>
-            <!-- Mobile: cao cố định h-44. Desktop: giãn theo phần còn lại và cuộn -->
-            <PurpleScrollArea class="h-44 lg:h-auto lg:flex-1 lg:min-h-0">
-              <ul class="flex flex-col gap-1.5">
-                <li v-for="todo in taskTodos" :key="todo.id" class="flex items-center gap-3 group">
-                  <CheckboxRoot
-                    :model-value="todo.done"
-                    class="shrink-0 w-5 h-5 rounded-md border border-stone-800/40 dark:border-stone-100/40 flex items-center justify-center data-[state=checked]:bg-purple-500 data-[state=checked]:border-purple-500 focus-visible:ring-2 focus-visible:ring-purple-400 focus-visible:ring-offset-2 outline-none cursor-pointer transition-colors"
-                    @update:model-value="(value) => toggleDone(todo, value === true)"
-                  >
-                    <CheckboxIndicator>
-                      <div class="i-mdi:check text-white text-sm" />
-                    </CheckboxIndicator>
-                  </CheckboxRoot>
-                  <EditableRoot
-                    :model-value="todo.task"
-                    class="flex-1 min-w-0"
-                    @update:model-value="(value) => saveTaskText(todo, String(value))"
-                  >
-                    <EditableArea>
-                      <EditablePreview
-                        :class="[
-                          'cursor-text text-sm break-words',
-                          todo.done ? 'line-through opacity-40' : '',
-                        ]"
-                      />
-                      <EditableInput
-                        class="w-full bg-transparent outline-none border-b border-purple-400 text-sm"
-                      />
-                    </EditableArea>
-                  </EditableRoot>
-                  <button
-                    type="button"
-                    class="opacity-0 group-hover:opacity-100 transition-opacity text-stone-500 hover:text-red-500 shrink-0"
-                    aria-label="Remove task"
-                    @click="removeTodo(todo)"
-                  >
-                    <div class="i-mdi:close text-base" />
-                  </button>
-                </li>
-                <li
-                  v-if="todoStatus === 'pending' && !taskTodos.length"
-                  class="text-xs opacity-40 py-1 animate-pulse"
-                >
-                  Loading tasks…
-                </li>
-                <li v-else-if="!taskTodos.length" class="text-xs opacity-40 py-1">
-                  No tasks yet
-                </li>
-              </ul>
-            </PurpleScrollArea>
-            <!-- Add task form -->
-            <form class="flex gap-2 mt-2 shrink-0" @submit.prevent="addTodo">
-              <input
-                v-model="newTaskText"
-                type="text"
-                placeholder="Add a task…"
-                class="flex-1 bg-transparent outline-none border-b border-stone-800/20 dark:border-stone-100/20 focus:border-purple-500 transition-colors px-1 py-0.5 text-sm"
-              />
-              <button
-                type="submit"
-                :disabled="addingTodo || !newTaskText.trim()"
-                class="text-xs px-2 py-0.5 rounded-md border border-stone-800/20 dark:border-stone-100/20 hover:border-purple-500 hover:text-purple-500 transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer shrink-0"
-              >
-                Add
-              </button>
-            </form>
-          </section>
-        </div>
-
-        <!-- Gallery | Sheet Music: h-20 cố định -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 shrink-0">
-          <NuxtLink
-            to="/gallery"
-            class="card h-20 relative overflow-hidden group flex items-center gap-3 p-4 hover:scale-[1.01] transition-transform duration-200"
-          >
-            <div
-              class="absolute inset-0 bg-gradient-to-br from-pink-400/20 to-purple-400/10 opacity-0 group-hover:opacity-100 transition-opacity"
-            />
-            <div class="i-solar:gallery-round-bold text-3xl text-pink-500 shrink-0 relative" />
-            <div class="relative min-w-0">
-              <p class="font-medium truncate">Gallery</p>
-              <p class="text-xs opacity-60 truncate">Every photo, organized by folder and tag.</p>
+          <div class="flex flex-col md:col-span-2">
+            <DialogTitle class="font-head text-2xl font-semibold">{{ cur.title }}</DialogTitle>
+            <p class="mt-1 text-sm text-island-accent dark:text-island-lilac">{{ cur.date }}</p>
+            <DialogDescription class="mt-4 leading-relaxed opacity-80">{{ cur.text }}</DialogDescription>
+            <div class="mt-auto flex items-center justify-between pt-6">
+              <div class="flex gap-2">
+                <button type="button" class="pill pill-idle" aria-label="Ảnh trước" @click="step(-1)">
+                  <span class="i-tabler-chevron-left" />
+                </button>
+                <button type="button" class="pill pill-idle" aria-label="Ảnh sau" @click="step(1)">
+                  <span class="i-tabler-chevron-right" />
+                </button>
+              </div>
+              <span class="text-sm opacity-60">{{ (open ?? 0) + 1 }} / {{ memories.length }}</span>
             </div>
-            <div
-              class="i-mdi:chevron-right ml-auto text-xl opacity-40 group-hover:opacity-80 transition-opacity relative shrink-0"
-            />
-          </NuxtLink>
+          </div>
 
-          <NuxtLink
-            to="/musical"
-            class="card h-20 relative overflow-hidden group flex items-center gap-3 p-4 hover:scale-[1.01] transition-transform duration-200"
-          >
-            <div
-              class="absolute inset-0 bg-gradient-to-br from-purple-400/20 to-indigo-400/10 opacity-0 group-hover:opacity-100 transition-opacity"
-            />
-            <div class="i-mdi:music-clef-treble text-3xl text-purple-500 shrink-0 relative" />
-            <div class="relative min-w-0">
-              <p class="font-medium truncate">Sheet Music</p>
-              <p class="text-xs opacity-60 truncate">
-                Sheet music, rendered live, with a built-in metronome.
-              </p>
-            </div>
-            <div
-              class="i-mdi:chevron-right ml-auto text-xl opacity-40 group-hover:opacity-80 transition-opacity relative shrink-0"
-            />
-          </NuxtLink>
-        </div>
-      </div>
-    </div>
-
-    <!--
-      HÀNG 2 (desktop cao lg:h-72 = 288px):
-      Trái: Pomodoro + Music | Phải: 1 hàng fitness (h-24) + Tibetan Holy Days (phần còn lại).
-    -->
-    <div class="grid grid-cols-1 lg:grid-cols-2 lg:grid-rows-1 gap-3 sm:gap-4 lg:h-72">
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 min-w-0 lg:h-full">
-        <LazyPomodoroTimer class="lg:h-full" />
-        <LazyMusicPlayer class="lg:h-full" />
-      </div>
-
-      <div class="flex flex-col gap-3 sm:gap-4 min-w-0 lg:h-full lg:min-h-0">
-        <!-- 3 nút fitness: h-24 cố định -->
-        <div class="grid grid-cols-3 gap-2 sm:gap-3 shrink-0 text-gray-800 dark:text-gray-100">
-          <LazyStrengthForm>
-            <button
-              type="button"
-              aria-haspopup="dialog"
-              aria-expanded="false"
-              data-state="closed"
-              class="card h-24 flex items-center gap-2 justify-center w-full cursor-pointer group"
-            >
-              <div
-                class="i-solar:dumbbell-large-minimalistic-line-duotone dark:i-solar:dumbbell-large-minimalistic-bold-duotone text-3xl lg:text-5xl"
-              />
-              <p
-                class="text-2xl lg:text-3xl opacity-55 dark:opacity-15 transition-all duration-200 group-hover:opacity-100"
-              >
-                +
-              </p>
-            </button>
-          </LazyStrengthForm>
-          <LazyCardioForm>
-            <button
-              type="button"
-              aria-haspopup="dialog"
-              aria-expanded="false"
-              data-state="closed"
-              class="card h-24 flex items-center gap-2 justify-center w-full cursor-pointer group"
-            >
-              <div
-                class="i-solar:treadmill-round-line-duotone dark:i-solar:treadmill-round-bold-duotone text-3xl lg:text-5xl"
-              />
-              <p
-                class="text-2xl lg:text-3xl opacity-55 dark:opacity-15 transition-all duration-200 group-hover:opacity-100"
-              >
-                +
-              </p>
-            </button>
-          </LazyCardioForm>
-          <LazyBodyMetricForm>
-            <button
-              type="button"
-              aria-haspopup="dialog"
-              aria-expanded="false"
-              data-state="closed"
-              class="card h-24 flex items-center gap-2 justify-center w-full cursor-pointer group"
-            >
-              <div
-                class="i-solar:weigher-line-duotone dark:i-solar:weigher-bold-duotone text-3xl lg:text-5xl"
-              />
-              <p
-                class="text-2xl lg:text-3xl opacity-55 dark:opacity-15 transition-all duration-200 group-hover:opacity-100"
-              >
-                +
-              </p>
-            </button>
-          </LazyBodyMetricForm>
-        </div>
-
-        <!-- Tibetan Holy Days: chiếm phần còn lại của cột, danh sách cuộn bên trong -->
-        <div class="card p-5 flex flex-col gap-3 overflow-hidden lg:flex-1 lg:min-h-0">
-          <h2 class="card-title shrink-0">
-            <div class="i-mdi:calendar-star" />
-            This week's holy days
-          </h2>
-          <!-- Mobile: cao cố định h-32. Desktop: giãn theo phần còn lại và cuộn -->
-          <PurpleScrollArea class="h-32 lg:h-auto lg:flex-1 lg:min-h-0">
-            <LazyTibetanHolyDays />
-          </PurpleScrollArea>
-        </div>
-      </div>
-    </div>
+          <DialogClose class="pill pill-idle absolute right-3 top-3" aria-label="Đóng">
+            <span class="i-tabler-x" />
+          </DialogClose>
+        </DialogContent>
+      </DialogPortal>
+    </DialogRoot>
   </div>
 </template>
 
-<style>
-/* Chrome, Safari, Edge, Opera */
-input::-webkit-outer-spin-button,
-input::-webkit-inner-spin-button {
-  -webkit-appearance: none;
-  margin: 0;
+<style scoped>
+/* Laptop: phần giới thiệu vừa khít 100vh trừ navbar.
+   Khai báo --nav-h (chiều cao navbar + khoảng cách) ở default.vue, ví dụ :root { --nav-h: 5.5rem } */
+@media (min-width: 1024px) {
+  .hero {
+    min-height: calc(100svh - var(--nav-h, 6rem));
+  }
 }
 
-/* Firefox */
-input[type='number'] {
-  -moz-appearance: textfield;
+/* Chữ "Lộc": font viết tay có hỗ trợ tiếng Việt, @nuxt/fonts tự tải */
+.name {
+  font-family: 'Dancing Script', cursive;
+  font-weight: 400;
+  font-size: 1.4em;
+  line-height: 1;
+}
+
+/* Bản sao tím của ảnh: dùng chính SVG làm mặt nạ, trôi chậm */
+.echo {
+  -webkit-mask: var(--mask) center / contain no-repeat;
+  mask: var(--mask) center / contain no-repeat;
+  translate: var(--x) var(--y);
+  animation: drift 7s ease-in-out infinite alternate;
+}
+@keyframes drift {
+  to {
+    translate: calc(var(--x) * 1.6) calc(var(--y) * 1.6);
+  }
+}
+
+.caret {
+  display: inline-block;
+  width: 2px;
+  height: 1.1em;
+  margin-left: 2px;
+  vertical-align: -0.15em;
+  background: currentColor;
+  animation: blink 1s steps(2) infinite;
+}
+@keyframes blink {
+  to {
+    opacity: 0;
+  }
+}
+
+.dlg[data-state='open'] {
+  animation: pop 0.2s ease-out;
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    scale: 0.96;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .echo,
+  .caret,
+  .dlg {
+    animation: none;
+  }
 }
 </style>
