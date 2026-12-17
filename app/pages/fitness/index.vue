@@ -133,7 +133,7 @@ const splitOption = computed(() => {
     class="my-2 grid grid-cols-2 lg:grid-cols-6 gap-3 p-3 sm:gap-4 sm:px-4 sm:py-4 mx-auto font-sans dark:text-gray-100"
   >
     <!-- Progress card -->
-    <div class="sm:lt-lg:order-0 col-span-2 lg:col-span-4 card">
+    <div class="sm:lt-lg:order-0 col-span-2 lg:col-span-4 panel">
       <div class="flex items-center justify-between">
         <h2 class="card-title">
           <div class="i-solar:graph-new-up-bold text-lg" />
