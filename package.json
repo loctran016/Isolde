@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "graph": "node scripts/build-graph.mjs",
-    "build": "node scripts/format-md.mjs --cites && node scripts/build-graph.mjs && comark-content snapshot && nuxt build",
+    "build": "node scripts/format-md.mjs --cites && node scripts/build-graph.mjs && comark-content snapshot && pwa-assets-generator --preset minimal-2023 public/logo.svg && nuxt build",
     "format:md": "node scripts/format-md.mjs",
     "prebuild": "bun scripts/sync-exams.mjs --quiet",
     "dev": "node scripts/build-graph.mjs && nuxt dev",

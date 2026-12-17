@@ -30,15 +30,21 @@ const projects = [
   { icon: 'i-tabler-stethoscope', name: 'Dự án 3', desc: 'Mô tả ngắn về dự án.', tags: ['Tag'] },
 ]
 
-// ───────── Ảnh: lấy 3 ảnh mới nhất trong public/memory ─────────
-// Đặt tên file theo ngày (2025-03-14-xxx.jpg) để sắp xếp theo thời gian.
-const found = import.meta.glob('/public/memory/*.{jpg,jpeg,png,webp,avif}', {
+// ───────── Ảnh: lấy 3 ảnh mới nhất trong assets/memory ─────────
+// - Đặt ảnh ở `assets/memory/` (KHÔNG phải `public/` -- public không glob được)
+// - Đặt tên bắt đầu bằng ngày: 2025-03-14-xxx.jpg → sort theo thời gian
+const found = import.meta.glob('~/assets/memory/*.{jpg,jpeg,png,webp,avif}', {
   eager: true,
   query: '?url',
   import: 'default',
 }) as Record<string, string>
-const photos = Object.keys(found).sort().reverse().slice(0, 3).map((k) => found[k])
-const memories = notes.map((n, i) => ({ ...n, src: photos[i] as string | undefined }))
+
+const photos = Object.entries(found)
+  .sort(([a], [b]) => b.localeCompare(a))   // ảnh mới nhất trước
+  .slice(0, 3)
+  .map(([, url]) => url)
+
+const memories = notes.map((n, i) => ({ ...n, src: photos[i] }))
 
 const open = ref<number | null>(null)
 const cur = computed(() => memories[open.value ?? 0]!)
