@@ -311,11 +311,11 @@ watch([selectedSubject, selectedTopic, search, onlyTodo], () => {
   <div class="i-healthicons:gastroenterology hidden"></div>
   <div class="i-healthicons:medicines-24px hidden"></div>
   <main class="mx-auto pb-4 w-full max-w-6xl px-3 md:px-6">
-    <div class="my-4 lg:my-6 space-y-4 card">
+    <div class="my-4 lg:my-6 space-y-4 panel">
       <!-- Search -->
       <div class="relative">
         <span
-          class="i-solar:magnifer-linear absolute left-3 top-1/2 -translate-y-1/2 opacity-60 pointer-events-none"
+          class="i-solar:magnifer-linear absolute left-3 top-1/2 -translate-y-1/2 text-stone-500 dark:text-white/60 pointer-events-none"
         />
         <input
           v-model="search"
@@ -324,13 +324,13 @@ watch([selectedSubject, selectedTopic, search, onlyTodo], () => {
           autocomplete="off"
           placeholder="Tìm ghi chú…"
           aria-label="Tìm ghi chú"
-          class="w-full rounded-lg border border-purple-300/30 bg-purple-50/25 dark:bg-purple-950/20 pl-9 pr-10 py-2 text-sm outline-none transition-colors placeholder:opacity-60 focus:border-purple-400 [&::-webkit-search-cancel-button]:hidden"
+          class="field w-full pl-9 pr-10 py-2 text-sm [&::-webkit-search-cancel-button]:hidden"
         />
         <button
           v-if="search"
           type="button"
           aria-label="Xoá tìm kiếm"
-          class="absolute right-2 top-1/2 -translate-y-1/2 px-2 py-1 opacity-60 hover:opacity-100 cursor-pointer transition-all duration-200"
+          class="absolute right-2 top-1/2 -translate-y-1/2 px-2 py-1 text-stone-500 hover:text-stone-900 dark:text-white/60 dark:hover:text-white cursor-pointer transition-colors duration-200"
           @click="search = ''"
         >
           <span class="i-solar:close-circle-line-duotone block" />
@@ -360,15 +360,15 @@ watch([selectedSubject, selectedTopic, search, onlyTodo], () => {
                 v-for="p in row"
                 :key="p.key"
                 type="button"
-                class="inline-flex items-center gap-1 px-3 py-1 rounded-full text-sm border transition-colors cursor-pointer whitespace-nowrap"
+                class="pill"
                 :class="
                   p.label === 'Sách'
                     ? isActive(p)
-                      ? 'bg-pink-600 border-pink-600 text-white'
-                      : 'border-pink-300/50 hover:bg-pink-500/20'
+                      ? 'pill-book-active'
+                      : 'pill-book-idle'
                     : isActive(p)
-                      ? 'bg-purple-600 border-purple-600 text-white'
-                      : 'border-purple-300/50 hover:bg-purple-500/20'
+                      ? 'pill-active'
+                      : 'pill-idle'
                 "
                 :data-active="isActive(p)"
                 @click="pickPill(p)"
@@ -389,7 +389,7 @@ watch([selectedSubject, selectedTopic, search, onlyTodo], () => {
         <button
           v-if="pillsOverflow || pillsExpanded"
           type="button"
-          class="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-purple-300/50 transition-colors hover:bg-purple-500/20"
+          class="pill-idle flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full border transition-colors"
           :aria-label="pillsExpanded ? 'Thu gọn bộ lọc' : 'Xem tất cả bộ lọc'"
           :aria-expanded="pillsExpanded"
           @click="pillsExpanded = !pillsExpanded"
@@ -411,11 +411,11 @@ watch([selectedSubject, selectedTopic, search, onlyTodo], () => {
           :class="
             selectedSubject === 'Sách'
               ? selectedTopic === topic
-                ? 'bg-pink-400:90 dark:bg-pink-900:90 border-pink-600:80 text-white'
-                : 'border-pink-300/50 hover:bg-pink-500/20'
+                ? 'topic-book-active'
+                : 'pill-book-idle'
               : selectedTopic === topic
-                ? 'bg-purple-400:90 dark:bg-purple-900:90 border-purple-600:80 text-white'
-                : 'border-purple-300/50 hover:bg-purple-500/20'
+                ? 'topic-active'
+                : 'pill-idle'
           "
           :aria-pressed="selectedTopic === topic"
           @click="selectedTopic = topic"
@@ -432,29 +432,25 @@ watch([selectedSubject, selectedTopic, search, onlyTodo], () => {
         <li
           v-for="{ path, title, description, subject, topic, icon } in pagedPages"
           :key="path"
-          class="group relative rounded-lg border bg-purple-50/25 dark:bg-purple-950/40 hover:bg-purple-50/40 dark:hover:bg-purple-900/40 transition-colors duration-200"
-          :class="
-            pinOrder.has(path)
-              ? 'border-purple-400/60'
-              : 'border-purple-300/20 hover:border-purple-300/50'
-          "
+          class="tile group relative"
+          :class="pinOrder.has(path) ? 'tile-pinned' : 'tile-idle'"
         >
           <NuxtLink :to="path" class="flex flex-col gap-3 h-full p-4">
             <!-- Eyebrow: subject · topic -->
             <div
-              class="flex items-center gap-2 pr-12 text-xs text-purple-600 dark:text-purple-300 font-head"
+              class="flex items-center gap-2 pr-12 text-xs text-purple-700 dark:text-white/70 font-head"
             >
-              <span :class="icon" class="text-lg shrink-0"></span>
+              <span :class="icon" class="text-lg shrink-0 text-purple-600 dark:text-island-lilac"></span>
               <span class="truncate">
                 {{ subject }}
                 <span class="opacity-50 mx-0.5">·</span>
-                <span class="font-bold">{{ topic }}</span>
+                <span class="font-bold dark:text-white/90">{{ topic }}</span>
               </span>
             </div>
 
             <!-- Title -->
             <h3
-              class="text-sm md:text-base font-bold leading-snug group-hover:underline underline-offset-4 decoration-purple-400/60"
+              class="text-sm md:text-base font-bold leading-snug dark:text-white/95 group-hover:underline underline-offset-4 decoration-purple-400/60"
             >
               {{ title }}
             </h3>
@@ -466,7 +462,7 @@ watch([selectedSubject, selectedTopic, search, onlyTodo], () => {
 
             <!-- Footer arrow -->
             <span
-              class="i-solar:arrow-right-linear mt-auto ml-auto text-purple-600 dark:text-purple-300 opacity-50 transition-all duration-200 group-hover:opacity-100 group-hover:translate-x-1"
+              class="i-solar:arrow-right-linear mt-auto ml-auto text-purple-700 dark:text-island-lilac opacity-70 transition-all duration-200 group-hover:opacity-100 group-hover:translate-x-1"
             />
           </NuxtLink>
 
@@ -474,11 +470,11 @@ watch([selectedSubject, selectedTopic, search, onlyTodo], () => {
           <button
             v-if="subject !== 'Sách'"
             type="button"
-            class="absolute top-2 right-2 z-10 flex items-center gap-1 rounded-full px-2 py-1 text-xs transition-opacity"
+            class="absolute top-2 right-2 z-10 flex items-center gap-1 rounded-full px-2 py-1 text-xs transition-colors"
             :class="
               pinOrder.has(path)
-                ? 'text-pink-600 dark:text-pink-300'
-                : 'opacity-50 hover:opacity-100'
+                ? 'text-island-accent dark:text-island-lilac'
+                : 'text-stone-500 hover:text-stone-900 dark:text-white/60 dark:hover:text-white'
             "
             :aria-pressed="pinOrder.has(path)"
             :aria-label="pinOrder.has(path) ? 'Bỏ ghim' : 'Ghim để ôn'"
@@ -534,7 +530,7 @@ watch([selectedSubject, selectedTopic, search, onlyTodo], () => {
               v-if="p.type === 'page'"
               :key="index"
               :value="p.value"
-              class="px-3 py-1 cursor-pointer rounded data-[selected]:bg-purple-600 data-[selected]:text-white"
+              class="px-3 py-1 cursor-pointer rounded transition-colors hover:bg-island-accent/15 data-[selected]:bg-island-accent data-[selected]:text-white"
             >
               {{ p.value }}
             </PaginationListItem>
