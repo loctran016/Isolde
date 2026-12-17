@@ -5,6 +5,8 @@ import { useMediaQuery } from '@vueuse/core'
 // import { ISLANDS } from '~/utils/islands'
 
 const props = defineProps({
+  // bare: render without its own glass pill (when it sits inside another glass surface)
+  bare: { type: Boolean, default: false },
   type: {
     validator(value, props) {
       // The value must match one of these strings
@@ -52,8 +54,14 @@ const showLogin = computed(() => !user.value && isBelowLaptop.value)
 </script>
 <template>
   <ul
-    class="navbar dark:border-white/10"
-    :class="props.type === 'notes' ? 'border-island-accent/20' : 'border-white/60'"
+    :class="
+      props.bare
+        ? 'navbar-bare'
+        : [
+            'navbar dark:border-white/12',
+            props.type === 'notes' ? 'border-island-accent/20' : 'border-island-accent/10',
+          ]
+    "
   >
     <li v-for="item in visibleNavItems" :key="item.to">
       <NuxtLink
