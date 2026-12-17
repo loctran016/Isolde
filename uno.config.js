@@ -81,9 +81,14 @@ export default defineConfig({
     'topic-book-active':
       'border-pink-500/60 bg-pink-500/20 text-pink-800 dark:border-pink-300/50 dark:bg-pink-400/25 dark:text-white',
 
+    // Header dạng viên kính nổi (chứa tiêu đề + navbar)
+    topbar:
+      'rounded-full border backdrop-blur-2xl backdrop-saturate-150 bg-white/75 border-white/70 shadow-lg shadow-island-accent/10 dark:bg-island-night/50 dark:border-white/12 dark:glass-shadow',
+
     // Thanh điều hướng
+    'navbar-bare': 'flex gap-1 sm:gap-1.5 items-center justify-center text-lg',
     navbar:
-      'flex gap-1 sm:gap-1.5 items-center justify-center rounded-full border backdrop-blur-md p-.75 sm:p-1 text-lg bg-white/55 dark:bg-white/6',
+      'flex gap-1 sm:gap-1.5 items-center justify-center rounded-full border backdrop-blur-md p-.75 sm:p-1 text-lg bg-white/75 dark:bg-island-night/45 shadow-sm shadow-island-accent/10 dark:shadow-none',
     'nav-active': 'bg-island-accent/15 text-island-accent dark:bg-island-accent/30 dark:text-island-lilac',
     'nav-hover':
       'hover:bg-island-accent/15 hover:text-island-accent dark:hover:bg-island-accent/25 dark:hover:text-island-lilac',
