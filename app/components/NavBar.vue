@@ -63,7 +63,7 @@ const showLogin = computed(() => !user.value && isBelowLaptop.value)
           ]
     "
   >
-    <li v-for="item in visibleNavItems" :key="item.to">
+    <li v-for="item in visibleNavItems" :key="item.to" class="text-island-ink/70 dark:text-white/75">
       <NuxtLink
         :to="item.to"
         :aria-label="item.label"

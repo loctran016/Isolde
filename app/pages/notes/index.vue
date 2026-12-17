@@ -36,6 +36,7 @@ const {
 
 const breakpoints = useBreakpoints(breakpointsTailwind)
 const isLg = breakpoints.greaterOrEqual('xl')
+const isSm = breakpoints.greaterOrEqual('sm') // phones show a shorter pagination
 
 // 12 below lg (divides the 2- and 3-column grids), 24 from lg up (divides 3 and 4 columns)
 const itemsPerPage = computed(() => (isLg.value ? 16 : 12))
@@ -310,7 +311,7 @@ watch([selectedSubject, selectedTopic, search, onlyTodo], () => {
 <template>
   <div class="i-healthicons:gastroenterology hidden"></div>
   <div class="i-healthicons:medicines-24px hidden"></div>
-  <main class="mx-auto pb-4 w-full max-w-6xl px-3 md:px-6">
+  <main class="mx-auto pb-24 md:pb-4 w-full max-w-6xl px-3 md:px-6">
     <div class="my-4 lg:my-6 space-y-4 panel">
       <!-- Search -->
       <div class="relative">
@@ -427,18 +428,18 @@ watch([selectedSubject, selectedTopic, search, onlyTodo], () => {
       <!-- Cards -->
       <ul
         ref="listRef"
-        class="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 items-stretch w-full gap-3"
+        class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 items-stretch w-full gap-3"
       >
         <li
           v-for="{ path, title, description, subject, topic, icon } in pagedPages"
           :key="path"
-          class="tile group relative"
+          class="tile group relative min-w-0"
           :class="pinOrder.has(path) ? 'tile-pinned' : 'tile-idle'"
         >
-          <NuxtLink :to="path" class="flex flex-col gap-3 h-full p-4">
+          <NuxtLink :to="path" class="flex flex-col gap-3 h-full min-w-0 p-4">
             <!-- Eyebrow: subject · topic -->
             <div
-              class="flex items-center gap-2 pr-12 text-xs text-purple-700 dark:text-white/70 font-head"
+              class="flex items-center gap-2 min-w-0 pr-12 text-xs text-purple-700 dark:text-white/70 font-head"
             >
               <span :class="icon" class="text-lg shrink-0 text-purple-600 dark:text-island-lilac"></span>
               <span class="truncate">
@@ -501,7 +502,7 @@ watch([selectedSubject, selectedTopic, search, onlyTodo], () => {
         <template v-else-if="selectedSubject === 'Sách' && status === 'success' && !bookPages.length">
           Chưa có sách nào.
         </template>
-        <template v-else-if="search"> Không tìm thấy ghi chú nào cho “{{ search }}”. </template>
+        <template v-else-if="search"> Không tìm thấy ghi chú nào cho "{{ search }}". </template>
         <template v-else-if="onlyTodo">
           Chưa ghim ghi chú nào. Bấm biểu tượng ghim trên thẻ để thêm vào danh sách ôn.
         </template>
@@ -514,12 +515,12 @@ watch([selectedSubject, selectedTopic, search, onlyTodo], () => {
         v-model:page="currentPage"
         :total="filteredPages.length"
         :items-per-page="itemsPerPage"
-        :sibling-count="1"
+        :sibling-count="isSm ? 1 : 0"
         show-edges
-        class="mt-4 md:mt-6 max-w-9/10"
+        class="mt-4 md:mt-6 mx-auto max-w-full"
       >
-        <PaginationList v-slot="{ items }" class="flex items-center justify-center gap-1">
-          <PaginationFirst class="px-2 py-1 rounded disabled:opacity-40 cursor-pointer"
+        <PaginationList v-slot="{ items }" class="flex flex-wrap items-center justify-center gap-1">
+          <PaginationFirst class="hidden sm:inline-block px-2 py-1 rounded disabled:opacity-40 cursor-pointer"
             >«</PaginationFirst
           >
           <PaginationPrev class="px-2 py-1 rounded disabled:opacity-40 cursor-pointer"
@@ -530,7 +531,7 @@ watch([selectedSubject, selectedTopic, search, onlyTodo], () => {
               v-if="p.type === 'page'"
               :key="index"
               :value="p.value"
-              class="px-3 py-1 cursor-pointer rounded transition-colors hover:bg-island-accent/15 data-[selected]:bg-island-accent data-[selected]:text-white"
+              class="px-2.5 sm:px-3 py-1 cursor-pointer rounded transition-colors hover:bg-island-accent/15 data-[selected]:bg-island-accent data-[selected]:text-white"
             >
               {{ p.value }}
             </PaginationListItem>
@@ -541,7 +542,7 @@ watch([selectedSubject, selectedTopic, search, onlyTodo], () => {
           <PaginationNext class="px-2 py-1 rounded disabled:opacity-40 cursor-pointer"
             >›</PaginationNext
           >
-          <PaginationLast class="px-2 py-1 rounded disabled:opacity-40 cursor-pointer"
+          <PaginationLast class="hidden sm:inline-block px-2 py-1 rounded disabled:opacity-40 cursor-pointer"
             >»</PaginationLast
           >
         </PaginationList>
