@@ -13,7 +13,7 @@ export const ISLANDS: Island[] = [
     path: '/',
     navLabel: 'Home',
     pageTitle: 'Home Island',
-    titleIcon: 'i-mdi:home',
+    titleIcon: 'i-solar:hand-shake-bold',
     description: "Your day at a glance — calendar, to-do list, and what's coming up next.",
   },
   {
@@ -21,7 +21,7 @@ export const ISLANDS: Island[] = [
     path: '/fitness',
     navLabel: 'Fitness',
     pageTitle: 'Body Island',
-    titleIcon: 'i-mdi:weight-lifter',
+    titleIcon: 'i-solar:dumbbell-small-bold',
     description: 'Activity and metric logs.',
   },
   {
