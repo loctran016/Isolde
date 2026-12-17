@@ -96,7 +96,7 @@ const reveal = (i = 0, x = 0) => ({
           <span class="name text-island-accent dark:text-island-lilac">Lộc</span>
         </Motion>
 
-        <Motion as="p" v-bind="reveal(2)" class="mt-5 grid text-lg leading-relaxed opacity-60" :aria-label="intro">
+        <Motion as="p" v-bind="reveal(2)" class="mt-5 grid text-sm leading-relaxed opacity-30" :aria-label="intro">
           <!-- bản ẩn giữ chỗ để khung chữ không giật khi đang gõ -->
           <span class="invisible col-start-1 row-start-1" aria-hidden="true">{{ intro }}</span>
           <span class="col-start-1 row-start-1" aria-hidden="true">{{ typed }}<i class="caret" /></span>
