@@ -58,7 +58,7 @@ export default defineConfig({
     // Thẻ con trong panel (ghi chú, mục danh sách...)
     tile: 'rounded-xl border transition-colors duration-200',
     'tile-idle':
-      'bg-white/70 border-island-accent/15 hover:bg-white/90 hover:border-island-accent/40 dark:bg-white/5 dark:border-white/10 dark:hover:bg-white/9 dark:hover:border-white/20',
+      'bg-white/70 border-island-accent/15 hover:bg-white/90 hover:border-island-accent/40 dark:bg-island-night/30 dark:border-white/10 dark:hover:bg-island-night/20 dark:hover:border-white/20',
     'tile-pinned': 'bg-white/90 border-island-accent/60 dark:bg-island-accent/15 dark:border-island-lilac/50',
 
     // Ô nhập (tìm kiếm...)
@@ -83,7 +83,7 @@ export default defineConfig({
 
     // Header dạng viên kính nổi (chứa tiêu đề + navbar)
     topbar:
-      'rounded-full border backdrop-blur-2xl backdrop-saturate-150 bg-white/75 border-white/70 shadow-lg shadow-island-accent/10 dark:bg-island-night/50 dark:border-white/12 dark:glass-shadow',
+      'rounded-full border backdrop-blur-2xl backdrop-saturate-150 bg-white/85 border-white/70 shadow-lg shadow-island-accent/10 dark:bg-island-night/70 dark:border-white/12 dark:glass-shadow',
 
     // Thanh điều hướng
     'navbar-bare': 'flex gap-1 sm:gap-1.5 items-center justify-center text-lg',
