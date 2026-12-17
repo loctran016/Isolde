@@ -66,7 +66,7 @@ export default defineConfig({
       'rounded-lg border border-island-accent/20 bg-white/70 outline-none transition-colors placeholder:text-stone-500 focus:border-island-accent dark:border-white/10 dark:bg-white/5 dark:placeholder:text-white/55 dark:focus:border-island-lilac',
 
     // Chip / pill lọc: nền mờ không viền, chỉ chip đang chọn mới đặc màu
-    pill: 'inline-flex items-center gap-1 px-3 py-1 rounded-full text-sm border transition-colors cursor-pointer whitespace-nowrap',
+    pill: 'inline-flex items-center gap-1 px-3 py-1 rounded-md text-sm border transition-colors cursor-pointer whitespace-nowrap',
     'pill-idle':
       'border-transparent bg-island-accent/10 text-island-ink/80 hover:bg-island-accent/20 dark:bg-white/6 dark:text-white/80 dark:hover:bg-white/12',
     'pill-active': 'border-island-accent bg-island-accent text-white',
