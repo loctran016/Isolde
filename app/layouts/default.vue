@@ -19,7 +19,7 @@ useHead({
       src="/blob-bg.svg"
       alt=""
       aria-hidden="true"
-      class="fixed inset-0 w-full h-full object-cover object-top-left z-0 opacity-40 dark:opacity-35 pointer-events-none"
+      class="fixed inset-0 w-full h-full object-cover object-top-left z-0 opacity-40 dark:opacity-60 pointer-events-none"
     />
 
     <ScrollAreaRoot
@@ -32,11 +32,11 @@ useHead({
       <ScrollAreaViewport class="w-full h-full" style="overflow-y: scroll">
         <header class="sticky top-0 z-20 border-b border-island-accent/10 dark:border-white/10">
           <!-- Status-bar strip: tinted, but no backdrop-filter -->
-          <div class="h-[env(safe-area-inset-top)] bg-white/40 dark:bg-island-night/60" />
+          <div class="h-[env(safe-area-inset-top)] bg-white/40 dark:bg-island-night/40" />
 
           <!-- Header bar: the blur lives here, below the strip -->
           <div
-            class="h-[var(--header-height)] flex items-center bg-white/60 dark:bg-island-night/55 backdrop-blur-xl backdrop-saturate-150"
+            class="h-[var(--header-height)] flex items-center bg-white/60 dark:bg-white/5 backdrop-blur-xl backdrop-saturate-150"
           >
             <div
               class="w-full md:max-w-95% lg:max-w-6xl mx-auto flex items-center justify-between gap-4 px-4"
@@ -117,6 +117,6 @@ html {
   background-color: #f6f1fc; /* island-mist; use #fff7ed (orange-50) in the note layout */
 }
 html.dark {
-  background-color: #150d28; /* island-night; use #0f172a (slate-900) in the note layout */
+  background-color: #1b1635; /* island-night; use #0f172a (slate-900) in the note layout */
 }
 </style>
