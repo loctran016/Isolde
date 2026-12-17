@@ -18,7 +18,6 @@ const current = computed(() =>
   ),
 )
 const barLabel = computed(() => current.value?.navLabel ?? pageTitle.value)
-const barIcon = computed(() => pageTitleIcon.value || current.value?.titleIcon || '')
 
 // ---- Header capsule: full at the top, shrinks to a small pill while scrolling down,
 // opens again on scroll up, tap, or (mouse only) hover ----
@@ -70,6 +69,8 @@ watch(
       aria-hidden="true"
       class="fixed inset-0 w-full h-full object-cover object-top-left z-0 opacity-40 dark:opacity-60 pointer-events-none"
     />
+    <!-- Fine film grain over the background; the glass panels blur it, so only the page itself looks grainy -->
+    <div aria-hidden="true" class="grain fixed inset-0 z-0 pointer-events-none" />
 
     <ScrollAreaRoot
       style="
@@ -91,7 +92,7 @@ watch(
             style="top: env(safe-area-inset-top, 0px); height: calc(var(--header-height) + 1.25rem)"
           />
 
-          <!-- Floating capsule: one glass surface. Full = label + nav; compact = current island only.
+          <!-- Floating capsule: one glass surface. Full = logo + nav; compact = logo + current island label.
                The wrappers match the page's width so it lines up with the panel below. -->
           <div class="relative h-[var(--header-height)] flex items-center">
             <div class="w-full mx-auto px-4 sm:max-w-9/10 xl:max-w-5/6">
@@ -104,15 +105,13 @@ watch(
                 >
                   <!-- Full -->
                   <div
-                    class="absolute inset-0 flex items-center justify-center gap-4 px-1.5 sm:justify-between sm:pl-5 transition-opacity duration-200"
+                    class="absolute inset-0 flex items-center justify-between gap-2 pl-4 pr-1.5 sm:pl-5 transition-opacity duration-200"
                     :class="compact ? 'opacity-0 pointer-events-none' : 'opacity-100 delay-100'"
                     :inert="compact"
                   >
-                    <span
-                      class="hidden sm:block min-w-0 truncate font-head text-lg lg:text-xl tracking-wide leading-none"
-                    >
-                      {{ barLabel }}
-                    </span>
+                    <NuxtLink to="/" aria-label="Trang chủ" class="shrink-0 block">
+                      <img src="/logo-mark.svg" alt="" class="logo-glow h-6 sm:h-7 w-auto block" />
+                    </NuxtLink>
                     <NavBar bare class="shrink-0" />
                   </div>
 
@@ -126,11 +125,7 @@ watch(
                     aria-label="Mở thanh điều hướng"
                     @click="compact = false"
                   >
-                    <span
-                      v-if="barIcon"
-                      :class="barIcon"
-                      class="shrink-0 text-lg text-island-accent dark:text-island-lilac"
-                    />
+<img src="/logo-mark.svg" alt="" class="logo-glow h-5 w-auto shrink-0 block" />
                     <span class="min-w-0 flex-1 truncate font-head text-sm leading-none">
                       {{ barLabel }}
                     </span>
@@ -200,6 +195,24 @@ body,
   .app-shell {
     height: 100vh;
   }
+}
+
+/* Film grain: tiny greyscale noise tile. Tune --grain-opacity (about 0.03 to 0.10). */
+:root {
+  --grain-opacity: 0.05;
+}
+html.dark {
+  --grain-opacity: 0.07;
+}
+.grain {
+  opacity: var(--grain-opacity);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 180px 180px;
+}
+
+/* Soft glow behind the logo, dark mode only */
+html.dark .logo-glow {
+  filter: drop-shadow(0 0 6px rgb(156 21 255 / 0.4));
 }
 
 /* Capsule morph (full <-> compact) and the fade behind it */
