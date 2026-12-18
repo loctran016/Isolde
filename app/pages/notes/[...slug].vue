@@ -613,9 +613,7 @@ useNoteLanding()
       crossorigin="anonymous"
       async
     />
-    <NoteSearch />
   </div>
-  <!-- pb-24 keeps the floating search button from covering the licence text -->
   <div
     class="px-4 py-4 w-screen bg-slate-100/20 dark:bg-slate-800/30 items-center flex-wrap gap-2 flex"
   >

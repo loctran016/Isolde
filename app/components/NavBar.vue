@@ -44,11 +44,13 @@ const buttonClass = computed(() => {
 })
 
 const visibleNavItems = computed(() =>
-  navItems.filter((item) => !['/musical', '/gallery', '/habit', '/medic','/meditate'].includes(item.to)),
+  navItems.filter((item) => !['/musical', '/gallery', '/habit', '/medic'].includes(item.to)),
 )
 
+// --- Login link: only for signed-out users on screens below "laptop" (lg, 1024px) ---
 const user = useSupabaseUser()
-const showLogin = computed(() => !user.value)
+const isBelowLaptop = useMediaQuery('(max-width: 1023px)')
+const showLogin = computed(() => !user.value && isBelowLaptop.value)
 </script>
 <template>
   <ul
@@ -61,24 +63,30 @@ const showLogin = computed(() => !user.value)
           ]
     "
   >
-    <li v-for="item in visibleNavItems" :key="item.to" class="text-island-ink/70 dark:text-white/75">
-      <NuxtLink
-        :to="item.to"
-        :aria-label="item.label"
-        :title="item.label"
-        active-class="nav-active"
-        class="block rounded-full transition-colors"
-      >
-        <IconNavBarWrapper>
-          <div :class="item.icon" />
-        </IconNavBarWrapper>
-      </NuxtLink>
+    <!-- Notes pages: one action, search. Island links live on the home page and the logo. -->
+    <li v-if="props.type === 'notes'" class="text-island-ink/70 dark:text-white/75">
+      <NoteSearch inline />
     </li>
-    <div class="hidden">
-    <div class="i-solar:alarm-broken hidden" />
-    <div class="i-solar:hand-shake-bold hidden" />
-    <div class="i-solar:dumbbell-small-bold hidden" />
-    <div class="i-solar:notes-bold hidden" /></div>
+    <template v-else>
+      <li v-for="item in visibleNavItems" :key="item.to" class="text-island-ink/70 dark:text-white/75">
+        <NuxtLink
+          :to="item.to"
+          :aria-label="item.label"
+          :title="item.label"
+          active-class="nav-active"
+          class="block rounded-full transition-colors"
+        >
+          <IconNavBarWrapper>
+            <div :class="item.icon" />
+          </IconNavBarWrapper>
+        </NuxtLink>
+      </li>
+    </template>
+    <div class="i-solar:hand-stars-bold hidden" />
+    <div class="i-mdi:weight-lifter hidden" />
+    <div class="i-mdi:home hidden" />
+    <div class="i-solar:health-bold hidden" />
+    <div class="i-solar:notes-bold hidden" />
     <Separator
       class="bg-island-accent/20 dark:bg-white/15 self-stretch mx-.75 my-1.5 sm:mx-1 sm:my-2 data-[orientation=vertical]:w-px"
       decorative

@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import type { NavigationItem } from 'comark-content'
 
+// inline: render the trigger as a small round icon button (for the navbar) instead of the floating one
+defineProps<{ inline?: boolean }>()
+
 type Hit = {
   id: string // page path + heading anchor, e.g. "/notes/.../note#heading"
   title?: string
@@ -193,8 +196,22 @@ function enter() {
 
 <template>
   <ClientOnly>
-    <!-- Floating button -->
+    <template v-if="inline" #fallback>
+      <span class="block size-[2.375rem]" />
+    </template>
+    <!-- Trigger: a navbar icon button, or the floating button -->
     <button
+      v-if="inline"
+      type="button"
+      class="nav-hover flex cursor-pointer items-center justify-center rounded-full p-2.5 text-island-accent transition-colors duration-200 dark:text-island-lilac"
+      aria-label="Tìm kiếm ghi chú"
+      title="Tìm kiếm (Ctrl/⌘ + F)"
+      @click="show"
+    >
+      <span class="i-solar:magnifer-linear block" />
+    </button>
+    <button
+      v-else
       type="button"
       class="fixed right-4 bottom-4 z-40 flex size-12 cursor-pointer items-center justify-center rounded-full border border-purple-300/40 bg-purple-600 text-xl text-white shadow-lg transition-transform hover:scale-105 active:scale-95"
       style="bottom: calc(1rem + env(safe-area-inset-bottom, 0px))"
@@ -275,7 +292,7 @@ function enter() {
               v-else-if="query.trim() && !loading && !hits.length"
               class="px-4 py-6 text-center text-sm opacity-60"
             >
-              Không có kết quả cho “{{ query.trim() }}”.
+              Không có kết quả cho "{{ query.trim() }}".
             </li>
             <li v-else-if="!query.trim()" class="px-4 py-6 text-center text-sm opacity-60">
               {{
