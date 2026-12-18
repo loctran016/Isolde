@@ -436,7 +436,7 @@ watch([selectedSubject, selectedTopic, search, onlyTodo], () => {
           class="tile group relative min-w-0"
           :class="pinOrder.has(path) ? 'tile-pinned' : 'tile-idle'"
         >
-          <NuxtLink :to="path" class="flex flex-col gap-3 h-full min-w-0 p-4">
+          <NuxtLink :to="path" :prefetch="false" class="flex flex-col gap-3 h-full min-w-0 p-4">
             <!-- Eyebrow: subject · topic -->
             <div
               class="flex items-center gap-2 min-w-0 pr-12 text-xs text-purple-700 dark:text-white/70 font-head"

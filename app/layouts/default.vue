@@ -26,6 +26,8 @@ const scrolled = ref(false) // content has moved under the header -> show the ed
 const far = ref(false) // scrolled far enough that the pill may collapse again
 let lastY = 0
 let travel = 0 // signed distance scrolled in the current direction
+const COLLAPSE_AFTER = 40 // px scrolled down in one go before the capsule shrinks
+const EXPAND_AFTER = 160 // px scrolled up in one go before it opens again (a small nudge up does nothing)
 
 function onScroll(e: Event) {
   const y = Math.max(0, (e.target as HTMLElement).scrollTop)
@@ -39,8 +41,8 @@ function onScroll(e: Event) {
     return
   }
   travel = Math.sign(dy) === Math.sign(travel) ? travel + dy : dy
-  if (travel > 40 && y > 100) compact.value = true
-  else if (travel < -24) compact.value = false
+  if (travel > COLLAPSE_AFTER && y > 100) compact.value = true
+  else if (travel < -EXPAND_AFTER) compact.value = false
 }
 
 // Touch screens have no hover, so tap and scroll-up are the real triggers; hover is a desktop extra
@@ -63,15 +65,6 @@ watch(
   <div
     class="w-full bg-island-mist text-island-ink dark:bg-island-night dark:text-gray-100 font-sans app-shell flex flex-col overflow-hidden"
   >
-    <img
-      src="/blob-bg.svg"
-      alt=""
-      aria-hidden="true"
-      class="fixed inset-0 w-full h-full object-cover object-top-left z-0 opacity-10 dark:opacity-12 pointer-events-none"
-    />
-    <!-- Fine film grain over the background; the glass panels blur it, so only the page itself looks grainy -->
-    <div aria-hidden="true" class="grain fixed inset-0 z-0 pointer-events-none" />
-
     <ScrollAreaRoot
       style="
         --scrollbar-size: 18px;
@@ -197,17 +190,32 @@ body,
   }
 }
 
-/* Film grain: tiny greyscale noise tile. Tune --grain-opacity (about 0.03 to 0.10). */
+/* Page background, painted once on the (non-scrolling) shell: film grain on top of four soft glows.
+   Replaces the blurred blob SVG and the SVG-filter grain layer, which were re-rasterised while scrolling.
+   Tune the glow strength with --g1..--g4 and the grain by editing the alpha of grain-*.png. */
 :root {
-  --grain-opacity: 0.05;
+  --g1: 0.1;
+  --g2: 0.11;
+  --g3: 0.11;
+  --g4: 0.1;
+  --grain: url('/grain-light.png');
 }
 html.dark {
-  --grain-opacity: 0.07;
+  --g1: 0.12;
+  --g2: 0.13;
+  --g3: 0.13;
+  --g4: 0.12;
+  --grain: url('/grain-dark.png');
 }
-.grain {
-  opacity: var(--grain-opacity);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  background-size: 180px 180px;
+.app-shell {
+  background-image:
+    var(--grain),
+    radial-gradient(ellipse 60% 45% at 6% 4%, rgb(236 72 153 / var(--g1)), transparent),
+    radial-gradient(ellipse 55% 45% at 96% 26%, rgb(168 85 247 / var(--g2)), transparent),
+    radial-gradient(ellipse 60% 45% at 4% 98%, rgb(99 102 241 / var(--g3)), transparent),
+    radial-gradient(ellipse 55% 40% at 52% 104%, rgb(124 58 237 / var(--g4)), transparent);
+  background-size: 48px 48px, auto, auto, auto, auto;
+  background-repeat: repeat, no-repeat, no-repeat, no-repeat, no-repeat;
 }
 
 /* Soft glow behind the logo, dark mode only */

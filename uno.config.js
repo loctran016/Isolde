@@ -83,7 +83,7 @@ export default defineConfig({
 
     // Header dạng viên kính nổi (chứa tiêu đề + navbar)
     topbar:
-      'rounded-full border backdrop-blur-2xl backdrop-saturate-150 bg-white/85 border-white/70 shadow-lg shadow-island-accent/10 dark:bg-island-night/70 dark:border-white/12 dark:glass-shadow',
+      'rounded-full border bg-white/95 border-island-accent/15 shadow-lg shadow-island-accent/10 dark:bg-island-night/95 dark:border-white/12 dark:glass-shadow',
 
     // Thanh điều hướng
     'navbar-bare': 'flex gap-1 sm:gap-1.5 items-center justify-center text-lg',
