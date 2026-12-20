@@ -19,73 +19,94 @@ interface RoutineDay {
 const schedule: RoutineDay[] = [
   {
     day: 'Monday',
-    label: 'Push A (Power/Size)',
-    target: 'Upper Chest, Front Delts, Triceps Heavy',
+    label: 'Pull A (Width & Thickness)',
+    target: 'Lats, Mid-Back, Rear Delts (save biceps for Tuesday)',
     exercises: [
-      { display: 'Incline Dumbbell Press', canonical: 'Incline DB Bench Press', detail: '4×6–8' },
-      { display: 'Overhead Barbell Press', canonical: 'Barbell Overhead Press', detail: '3×8–10' },
-      { display: 'Flat Bench Press', canonical: 'Flat Barbell Bench Press', detail: '3×8–10' },
-      { display: 'Dumbbell Lateral Raises', canonical: 'DB Lateral Raise', detail: '4×12–15' },
-      { display: 'Heavy Weighted Dips', canonical: 'Chest Dip', detail: '3×8–10' },
+      { display: 'NG Lat Pulldown (Wide Grip)', canonical: 'NG Lat Pulldown', detail: '4×8–10' },
+      { display: 'NG Chest-Supported Row', canonical: 'NG Chest-Supported Row', detail: '3×8–10' },
+      { display: 'NG Seated Row', canonical: 'NG Seated Row', detail: '3×10–12' },
+      { display: 'NG High Row', canonical: 'NG High Row', detail: '3×10–12' },
+      { display: 'NG Reverse Pec Deck', canonical: 'NG Reverse Pec Deck', detail: '4×12–15' },
     ],
   },
   {
     day: 'Tuesday',
-    label: 'Pull A (Width/Thickness)',
-    target: 'Upper Lats, Mid-Back, Biceps Heavy',
+    label: 'Arms A (Machine & Core)',
+    target: 'Biceps, Triceps, Forearms & Upper Abs (keep 1–2 RIR)',
     exercises: [
-      { display: 'Lat Pulldowns (Wide Grip)', canonical: 'Lat Pulldown', detail: '4×8–10' },
-      { display: 'Chest-Supported T-Bar Row', canonical: 'Chest-supported Row', detail: '3×8–10' },
-      { display: 'Seated Cable Row', canonical: 'DB Row', detail: '3×10–12', isApproximate: true },
-      { display: 'Standing Barbell Curls', canonical: 'Barbell Curl', detail: '3×8–10' },
+      {
+        display: 'NG Preacher Curl Machine',
+        canonical: 'NG Preacher Curl Machine',
+        detail: '3×10–12',
+      },
+      { display: 'NG Triceps Pushdown', canonical: 'NG Triceps Pushdown', detail: '3×10–12' },
+      { display: 'NG Biceps Curl', canonical: 'NG Biceps Curl', detail: '3×12–15' },
+      { display: 'NG Triceps Extension', canonical: 'NG Triceps Extension', detail: '3×12–15' },
       { display: 'Hammer Curls', canonical: 'Hammer Curl', detail: '3×10–12' },
+      { display: 'NG Ab Crunch', canonical: 'NG Ab Crunch', detail: '3×12–15' },
     ],
   },
   {
     day: 'Wednesday',
-    label: 'Mid-Week Mobility & Core',
-    note: 'Planks, hanging knee raises, bird-dogs, Pigeon Pose, Butterfly Stretch — not logged here, this app only tracks weighted strength sets.',
+    label: 'Push B (Upper Chest & Side Delts)',
+    target: 'Upper/Mid Chest, Side Delts & Abs (light triceps load)',
+    exercises: [
+      { display: 'NG Incline Chest Press', canonical: 'NG Incline Chest Press', detail: '4×8–10' },
+      { display: 'Incline Cable Fly', canonical: 'Incline Cable Fly', detail: '3×12–15' },
+      { display: 'NG Pec Deck Fly', canonical: 'NG Pec Deck Fly', detail: '3×12–15' },
+      { display: 'NG Lateral Raise', canonical: 'NG Lateral Raise', detail: '4×12–15' },
+      { display: 'NG Ab Machine', canonical: 'NG Ab Machine', detail: '3×12–15' },
+    ],
   },
   {
     day: 'Thursday',
-    label: 'Push B (Sculpt/Pump)',
-    target: 'Mid/Lower Chest, Side Delts, Tricep Isolation',
+    label: 'Pull B (Detail, Traps & Lower Back)',
+    target: 'Lower Lats, Traps, Rear Delts & Lower Back',
     exercises: [
-      {
-        display: 'Decline Bench Press',
-        canonical: 'Decline Barbell Bench Press',
-        detail: '3×12–15',
-      },
-      {
-        display: 'Incline Machine Press',
-        canonical: 'Machine Chest Press',
-        detail: '3×10–12',
-        isApproximate: true,
-      },
-      { display: 'Cable Lateral Raises', canonical: 'Cable Lateral Raise', detail: '4×15' },
-      { display: 'Incline Front Raises', canonical: 'Front Raise', detail: '3×12' },
-      { display: 'Tricep Rope Pushdowns', canonical: 'Triceps Pushdown', detail: '4×12–15' },
+      { display: 'NG Assisted Pull-Up', canonical: 'NG Assisted Pull-Up', detail: '4×8–10' },
+      { display: 'NG Low Row', canonical: 'NG Low Row', detail: '3×10–12' },
+      { display: 'NG Shrug Machine', canonical: 'NG Shrug Machine', detail: '3×12–15' },
+      { display: 'Face Pull', canonical: 'Face Pull', detail: '3×12–15' },
+      { display: 'NG Back Extension', canonical: 'NG Back Extension', detail: '3×12–15' },
     ],
   },
   {
     day: 'Friday',
-    label: 'Pull B (Detail/Arms)',
-    target: 'Lower Lats, Rear Delts, Arm Volume',
+    label: 'Arms B (Volume & Core)',
+    target: 'Biceps & Triceps Long Head, Forearms & Obliques',
     exercises: [
-      { display: 'Pull-Ups', canonical: 'Pull-Up', detail: '4×max' },
-      { display: 'Single-Arm DB Row', canonical: 'DB Row', detail: '3×10–12/side' },
-      { display: 'Dumbbell Rear Delt Flyes', canonical: 'Rear Delt Fly', detail: '4×15' },
-      { display: 'Incline Dumbbell Curls', canonical: 'Incline DB Curl', detail: '3×12' },
-      { display: 'Preacher Curls', canonical: 'Preacher Curl', detail: '3×12' },
+      { display: 'Incline Dumbbell Curls', canonical: 'Incline DB Curl', detail: '3×10–12' },
+      {
+        display: 'Cable Overhead Triceps Extension',
+        canonical: 'Cable Overhead Triceps Extension',
+        detail: '3×12–15',
+      },
+      { display: 'EZ-Bar Curls', canonical: 'EZ-Bar Curl', detail: '3×10–12' },
+      { display: 'Skull Crushers', canonical: 'Skull Crusher', detail: '3×10–12' },
+      { display: 'Wrist Curls', canonical: 'Wrist Curl', detail: '3×15–20' },
+      { display: 'NG Torso Rotation', canonical: 'NG Torso Rotation', detail: '3×12–15/side' },
     ],
   },
   {
     day: 'Saturday',
-    label: 'Flex Cardio & Lotus (Optional)',
-    note: 'Incline treadmill 20 min + Frog Pose stretch — skip if needed, not logged here.',
+    label: 'Rest',
+    note: 'Complete recovery.',
   },
-  { day: 'Sunday', label: 'Rest', note: 'Complete recovery.' },
+  {
+    day: 'Sunday',
+    label: 'Push A (Power/Size)',
+    target: 'Mid/Lower Chest, Front & Side Delts, Heavy Triceps',
+    exercises: [
+      { display: 'NG Chest Press', canonical: 'NG Chest Press', detail: '4×6–8' },
+      { display: 'NG Shoulder Press', canonical: 'NG Shoulder Press', detail: '3×8–10' },
+      { display: 'NG Decline Chest Press', canonical: 'NG Decline Chest Press', detail: '3×10–12' },
+      { display: 'Cable Lateral Raises', canonical: 'Cable Lateral Raise', detail: '4×12–15' },
+      { display: 'NG Triceps Dip', canonical: 'NG Triceps Dip', detail: '3×8–10' },
+    ],
+  },
 ]
+
+const hasApproximate = schedule.some((day) => day.exercises?.some((ex) => ex.isApproximate))
 </script>
 
 <template>
@@ -135,7 +156,7 @@ const schedule: RoutineDay[] = [
       </div>
     </div>
 
-    <p class="text-xs opacity-90 mt-3">
+    <p v-if="hasApproximate" class="text-xs opacity-90 mt-3">
       * Closest matching exercise available in your library, not an exact name match.
     </p>
   </div>

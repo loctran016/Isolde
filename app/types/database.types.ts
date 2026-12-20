@@ -37,6 +37,10 @@ export type StrengthExercise =
   | 'TNG Pure Incline Chest Press'
   | 'TNG Pectoral Fly'
   | 'TNG Pure Pectoral Fly'
+  | 'NG Chest Press'
+  | 'NG Incline Chest Press'
+  | 'NG Decline Chest Press'
+  | 'NG Pec Deck Fly'
 
   // Front delts
   | 'Barbell Overhead Press'
@@ -46,6 +50,7 @@ export type StrengthExercise =
   | 'Front Raise'
   | 'TNG Shoulder Press'
   | 'TNG Pure Shoulder Press'
+  | 'NG Shoulder Press'
 
   // Side delts
   | 'DB Lateral Raise'
@@ -55,6 +60,7 @@ export type StrengthExercise =
   | 'Upright Row'
   | 'TNG Lateral Raise'
   | 'TNG Pure Lateral Raise'
+  | 'NG Lateral Raise'
 
   // Rear delts
   | 'Rear Delt Fly'
@@ -64,6 +70,7 @@ export type StrengthExercise =
   | 'Chest-Supported Rear Delt Raise'
   | 'TNG Rear Delt Fly'
   | 'TNG Pure Rear Delt Fly'
+  | 'NG Reverse Pec Deck'
 
   // Lats
   | 'Pull-Up'
@@ -78,6 +85,12 @@ export type StrengthExercise =
   | 'TNG Pulley'
   | 'TNG Row'
   | 'TNG Pure Row'
+  | 'NG Lat Pulldown'
+  | 'NG Seated Row'
+  | 'NG Chest-Supported Row'
+  | 'NG High Row'
+  | 'NG Low Row'
+  | 'NG Assisted Pull-Up'
 
   // Traps
   | 'DB Shrug'
@@ -85,6 +98,7 @@ export type StrengthExercise =
   | 'Trap Bar Shrug'
   | 'Farmer Carry'
   | 'High Pull'
+  | 'NG Shrug Machine'
 
   // Lower back
   | 'Conventional Deadlift'
@@ -95,6 +109,7 @@ export type StrengthExercise =
   | 'TNG Back Extension'
   | 'TNG Pure Back Extension'
   | 'TNG Hyperextension'
+  | 'NG Back Extension'
 
   // Forearm
   | 'Wrist Curl'
@@ -113,6 +128,9 @@ export type StrengthExercise =
   | 'TNG Triceps Pushdown'
   | 'TNG Pure Triceps Pushdown'
   | 'TNG Dip'
+  | 'NG Triceps Dip'
+  | 'NG Triceps Extension'
+  | 'NG Triceps Pushdown'
 
   // Biceps
   | 'Barbell Curl'
@@ -124,6 +142,8 @@ export type StrengthExercise =
   | 'Concentration Curl'
   | 'TNG Biceps Curl'
   | 'TNG Pure Biceps Curl'
+  | 'NG Biceps Curl'
+  | 'NG Preacher Curl Machine'
 
   // Abs
   | 'Cable Crunch'
@@ -143,6 +163,9 @@ export type StrengthExercise =
   | 'TNG Pure Ab Crunch'
   | 'TNG Ab Machine'
   | 'TNG Core Rotation'
+  | 'NG Ab Crunch'
+  | 'NG Ab Machine'
+  | 'NG Torso Rotation'
 
 export type Split = 'Push' | 'Pull'
 
@@ -168,6 +191,10 @@ export const EXERCISE_TO_SPLIT: Record<StrengthExercise, Split> = {
   'TNG Pure Incline Chest Press': 'Push',
   'TNG Pectoral Fly': 'Push',
   'TNG Pure Pectoral Fly': 'Push',
+  'NG Chest Press': 'Push',
+  'NG Incline Chest Press': 'Push',
+  'NG Decline Chest Press': 'Push',
+  'NG Pec Deck Fly': 'Push',
 
   // Front Delts (Push)
   'Barbell Overhead Press': 'Push',
@@ -177,6 +204,7 @@ export const EXERCISE_TO_SPLIT: Record<StrengthExercise, Split> = {
   'Front Raise': 'Push',
   'TNG Shoulder Press': 'Push',
   'TNG Pure Shoulder Press': 'Push',
+  'NG Shoulder Press': 'Push',
 
   // Side Delts (Typically Push, though involved in some pulling mechanics)
   'DB Lateral Raise': 'Push',
@@ -186,6 +214,7 @@ export const EXERCISE_TO_SPLIT: Record<StrengthExercise, Split> = {
   'Upright Row': 'Push',
   'TNG Lateral Raise': 'Push',
   'TNG Pure Lateral Raise': 'Push',
+  'NG Lateral Raise': 'Push',
 
   // Rear Delts (Pull)
   'Rear Delt Fly': 'Pull',
@@ -195,6 +224,7 @@ export const EXERCISE_TO_SPLIT: Record<StrengthExercise, Split> = {
   'Chest-Supported Rear Delt Raise': 'Pull',
   'TNG Rear Delt Fly': 'Pull',
   'TNG Pure Rear Delt Fly': 'Pull',
+  'NG Reverse Pec Deck': 'Pull',
 
   // Lats (Pull)
   'Pull-Up': 'Pull',
@@ -209,6 +239,12 @@ export const EXERCISE_TO_SPLIT: Record<StrengthExercise, Split> = {
   'TNG Pulley': 'Pull',
   'TNG Row': 'Pull',
   'TNG Pure Row': 'Pull',
+  'NG Lat Pulldown': 'Pull',
+  'NG Seated Row': 'Pull',
+  'NG Chest-Supported Row': 'Pull',
+  'NG High Row': 'Pull',
+  'NG Low Row': 'Pull',
+  'NG Assisted Pull-Up': 'Pull',
 
   // Traps (Pull)
   'DB Shrug': 'Pull',
@@ -216,6 +252,7 @@ export const EXERCISE_TO_SPLIT: Record<StrengthExercise, Split> = {
   'Trap Bar Shrug': 'Pull',
   'Farmer Carry': 'Pull',
   'High Pull': 'Pull',
+  'NG Shrug Machine': 'Pull',
 
   // Lower Back (Pull)
   'Conventional Deadlift': 'Pull',
@@ -226,6 +263,7 @@ export const EXERCISE_TO_SPLIT: Record<StrengthExercise, Split> = {
   'TNG Back Extension': 'Pull',
   'TNG Pure Back Extension': 'Pull',
   'TNG Hyperextension': 'Pull',
+  'NG Back Extension': 'Pull',
 
   // Forearm (Pull)
   'Wrist Curl': 'Pull',
@@ -244,6 +282,9 @@ export const EXERCISE_TO_SPLIT: Record<StrengthExercise, Split> = {
   'TNG Triceps Pushdown': 'Push',
   'TNG Pure Triceps Pushdown': 'Push',
   'TNG Dip': 'Push',
+  'NG Triceps Dip': 'Push',
+  'NG Triceps Extension': 'Push',
+  'NG Triceps Pushdown': 'Push',
 
   // Biceps (Pull)
   'Barbell Curl': 'Pull',
@@ -255,8 +296,10 @@ export const EXERCISE_TO_SPLIT: Record<StrengthExercise, Split> = {
   'Concentration Curl': 'Pull',
   'TNG Biceps Curl': 'Pull',
   'TNG Pure Biceps Curl': 'Pull',
+  'NG Biceps Curl': 'Pull',
+  'NG Preacher Curl Machine': 'Pull',
 
-  // Abs (Push)
+  // Abs (Push / Pull)
   'Cable Crunch': 'Push',
   'Machine Crunch': 'Push',
   'Rope Crunch': 'Push',
@@ -274,6 +317,9 @@ export const EXERCISE_TO_SPLIT: Record<StrengthExercise, Split> = {
   'TNG Pure Ab Crunch': 'Push',
   'TNG Ab Machine': 'Push',
   'TNG Core Rotation': 'Push',
+  'NG Ab Crunch': 'Push',
+  'NG Ab Machine': 'Push',
+  'NG Torso Rotation': 'Push',
 }
 
 export const SPLIT_TO_EXERCISE: Record<Split, StrengthExercise[]> = {
@@ -298,6 +344,10 @@ export const SPLIT_TO_EXERCISE: Record<Split, StrengthExercise[]> = {
     'TNG Pure Incline Chest Press',
     'TNG Pectoral Fly',
     'TNG Pure Pectoral Fly',
+    'NG Chest Press',
+    'NG Incline Chest Press',
+    'NG Decline Chest Press',
+    'NG Pec Deck Fly',
     'Barbell Overhead Press',
     'DB Shoulder Press',
     'Arnold Press',
@@ -305,6 +355,7 @@ export const SPLIT_TO_EXERCISE: Record<Split, StrengthExercise[]> = {
     'Front Raise',
     'TNG Shoulder Press',
     'TNG Pure Shoulder Press',
+    'NG Shoulder Press',
     'DB Lateral Raise',
     'Cable Lateral Raise',
     'Machine Lateral Raise',
@@ -312,6 +363,7 @@ export const SPLIT_TO_EXERCISE: Record<Split, StrengthExercise[]> = {
     'Upright Row',
     'TNG Lateral Raise',
     'TNG Pure Lateral Raise',
+    'NG Lateral Raise',
     'Close-Grip Bench Press',
     'Skull Crusher',
     'Triceps Pushdown',
@@ -321,6 +373,9 @@ export const SPLIT_TO_EXERCISE: Record<Split, StrengthExercise[]> = {
     'TNG Triceps Pushdown',
     'TNG Pure Triceps Pushdown',
     'TNG Dip',
+    'NG Triceps Dip',
+    'NG Triceps Extension',
+    'NG Triceps Pushdown',
     'Cable Crunch',
     'Machine Crunch',
     'Rope Crunch',
@@ -335,6 +390,9 @@ export const SPLIT_TO_EXERCISE: Record<Split, StrengthExercise[]> = {
     'TNG Pure Ab Crunch',
     'TNG Ab Machine',
     'TNG Core Rotation',
+    'NG Ab Crunch',
+    'NG Ab Machine',
+    'NG Torso Rotation',
   ],
   Pull: [
     'Rear Delt Fly',
@@ -344,6 +402,7 @@ export const SPLIT_TO_EXERCISE: Record<Split, StrengthExercise[]> = {
     'Chest-Supported Rear Delt Raise',
     'TNG Rear Delt Fly',
     'TNG Pure Rear Delt Fly',
+    'NG Reverse Pec Deck',
     'Pull-Up',
     'Chin-Up',
     'Lat Pulldown',
@@ -356,11 +415,18 @@ export const SPLIT_TO_EXERCISE: Record<Split, StrengthExercise[]> = {
     'TNG Pulley',
     'TNG Row',
     'TNG Pure Row',
+    'NG Lat Pulldown',
+    'NG Seated Row',
+    'NG Chest-Supported Row',
+    'NG High Row',
+    'NG Low Row',
+    'NG Assisted Pull-Up',
     'DB Shrug',
     'Barbell Shrug',
     'Trap Bar Shrug',
     'Farmer Carry',
     'High Pull',
+    'NG Shrug Machine',
     'Conventional Deadlift',
     'Romanian Deadlift',
     'Back Extension',
@@ -369,6 +435,7 @@ export const SPLIT_TO_EXERCISE: Record<Split, StrengthExercise[]> = {
     'TNG Back Extension',
     'TNG Pure Back Extension',
     'TNG Hyperextension',
+    'NG Back Extension',
     'Wrist Curl',
     'Reverse Wrist Curl',
     'Hammer Curl',
@@ -383,6 +450,8 @@ export const SPLIT_TO_EXERCISE: Record<Split, StrengthExercise[]> = {
     'Concentration Curl',
     'TNG Biceps Curl',
     'TNG Pure Biceps Curl',
+    'NG Biceps Curl',
+    'NG Preacher Curl Machine',
     'Leg Raise',
     'Hanging Leg Raise',
     'Decline Leg Raise',
@@ -410,6 +479,10 @@ export const STRENGTH_EXERCISES = [
   'TNG Pure Incline Chest Press',
   'TNG Pectoral Fly',
   'TNG Pure Pectoral Fly',
+  'NG Chest Press',
+  'NG Incline Chest Press',
+  'NG Decline Chest Press',
+  'NG Pec Deck Fly',
   'Barbell Overhead Press',
   'DB Shoulder Press',
   'Arnold Press',
@@ -417,6 +490,7 @@ export const STRENGTH_EXERCISES = [
   'Front Raise',
   'TNG Shoulder Press',
   'TNG Pure Shoulder Press',
+  'NG Shoulder Press',
   'DB Lateral Raise',
   'Cable Lateral Raise',
   'Machine Lateral Raise',
@@ -424,6 +498,7 @@ export const STRENGTH_EXERCISES = [
   'Upright Row',
   'TNG Lateral Raise',
   'TNG Pure Lateral Raise',
+  'NG Lateral Raise',
   'Chest-supported Row',
   'DB Row',
   'Rear Delt Fly',
@@ -433,6 +508,7 @@ export const STRENGTH_EXERCISES = [
   'Chest-Supported Rear Delt Raise',
   'TNG Rear Delt Fly',
   'TNG Pure Rear Delt Fly',
+  'NG Reverse Pec Deck',
   'Pull-Up',
   'Chin-Up',
   'Lat Pulldown',
@@ -443,11 +519,18 @@ export const STRENGTH_EXERCISES = [
   'TNG Pulley',
   'TNG Row',
   'TNG Pure Row',
+  'NG Lat Pulldown',
+  'NG Seated Row',
+  'NG Chest-Supported Row',
+  'NG High Row',
+  'NG Low Row',
+  'NG Assisted Pull-Up',
   'DB Shrug',
   'Barbell Shrug',
   'Trap Bar Shrug',
   'Farmer Carry',
   'High Pull',
+  'NG Shrug Machine',
   'Conventional Deadlift',
   'Romanian Deadlift',
   'Back Extension',
@@ -456,6 +539,7 @@ export const STRENGTH_EXERCISES = [
   'TNG Back Extension',
   'TNG Pure Back Extension',
   'TNG Hyperextension',
+  'NG Back Extension',
   'Wrist Curl',
   'Reverse Wrist Curl',
   'Hammer Curl',
@@ -470,6 +554,9 @@ export const STRENGTH_EXERCISES = [
   'TNG Triceps Pushdown',
   'TNG Pure Triceps Pushdown',
   'TNG Dip',
+  'NG Triceps Dip',
+  'NG Triceps Extension',
+  'NG Triceps Pushdown',
   'Barbell Curl',
   'EZ-Bar Curl',
   'Incline DB Curl',
@@ -479,6 +566,8 @@ export const STRENGTH_EXERCISES = [
   'Concentration Curl',
   'TNG Biceps Curl',
   'TNG Pure Biceps Curl',
+  'NG Biceps Curl',
+  'NG Preacher Curl Machine',
   'Cable Crunch',
   'Machine Crunch',
   'Rope Crunch',
@@ -496,6 +585,9 @@ export const STRENGTH_EXERCISES = [
   'TNG Pure Ab Crunch',
   'TNG Ab Machine',
   'TNG Core Rotation',
+  'NG Ab Crunch',
+  'NG Ab Machine',
+  'NG Torso Rotation',
 ] as const satisfies readonly StrengthExercise[]
 
 export const EXERCISE_TO_MUSCLES = {
@@ -520,6 +612,10 @@ export const EXERCISE_TO_MUSCLES = {
   'TNG Pure Incline Chest Press': ['Upper chest', 'Front delts', 'Triceps'],
   'TNG Pectoral Fly': ['Middle chest'],
   'TNG Pure Pectoral Fly': ['Middle chest'],
+  'NG Chest Press': ['Middle chest', 'Front delts', 'Triceps'],
+  'NG Incline Chest Press': ['Upper chest', 'Front delts', 'Triceps'],
+  'NG Decline Chest Press': ['Lower chest', 'Triceps', 'Front delts'],
+  'NG Pec Deck Fly': ['Middle chest'],
 
   // Front delts
   'Barbell Overhead Press': ['Front delts', 'Triceps', 'Side delts'],
@@ -529,6 +625,7 @@ export const EXERCISE_TO_MUSCLES = {
   'Front Raise': ['Front delts'],
   'TNG Shoulder Press': ['Front delts', 'Triceps', 'Side delts'],
   'TNG Pure Shoulder Press': ['Front delts', 'Triceps', 'Side delts'],
+  'NG Shoulder Press': ['Front delts', 'Triceps', 'Side delts'],
 
   // Side delts
   'DB Lateral Raise': ['Side delts'],
@@ -538,6 +635,7 @@ export const EXERCISE_TO_MUSCLES = {
   'Upright Row': ['Side delts', 'Traps'],
   'TNG Lateral Raise': ['Side delts'],
   'TNG Pure Lateral Raise': ['Side delts'],
+  'NG Lateral Raise': ['Side delts'],
 
   // Rear delts
   'Rear Delt Fly': ['Rear delts'],
@@ -547,6 +645,7 @@ export const EXERCISE_TO_MUSCLES = {
   'Chest-Supported Rear Delt Raise': ['Rear delts'],
   'TNG Rear Delt Fly': ['Rear delts'],
   'TNG Pure Rear Delt Fly': ['Rear delts'],
+  'NG Reverse Pec Deck': ['Rear delts'],
 
   // Lats / upper back pulling
   'Pull-Up': ['Lats', 'Biceps', 'Forearm'],
@@ -561,6 +660,12 @@ export const EXERCISE_TO_MUSCLES = {
   'TNG Pulley': ['Lats', 'Biceps'],
   'TNG Row': ['Lats', 'Traps'],
   'TNG Pure Row': ['Lats', 'Traps'],
+  'NG Lat Pulldown': ['Lats', 'Biceps', 'Forearm'],
+  'NG Seated Row': ['Lats', 'Traps'],
+  'NG Chest-Supported Row': ['Lats', 'Traps'],
+  'NG High Row': ['Lats', 'Traps', 'Biceps'],
+  'NG Low Row': ['Lats', 'Traps', 'Biceps'],
+  'NG Assisted Pull-Up': ['Lats', 'Biceps', 'Forearm'],
 
   // Traps
   'DB Shrug': ['Traps', 'Forearm'],
@@ -568,6 +673,7 @@ export const EXERCISE_TO_MUSCLES = {
   'Trap Bar Shrug': ['Traps', 'Forearm'],
   'Farmer Carry': ['Traps', 'Forearm', 'Obliques'],
   'High Pull': ['Traps', 'Side delts'],
+  'NG Shrug Machine': ['Traps', 'Forearm'],
 
   // Lower back / posterior chain
   'Conventional Deadlift': ['Lower back', 'Traps', 'Forearm', 'Lower Abs'],
@@ -578,6 +684,7 @@ export const EXERCISE_TO_MUSCLES = {
   'TNG Back Extension': ['Lower back'],
   'TNG Pure Back Extension': ['Lower back'],
   'TNG Hyperextension': ['Lower back'],
+  'NG Back Extension': ['Lower back'],
 
   // Forearm
   'Wrist Curl': ['Forearm'],
@@ -596,6 +703,9 @@ export const EXERCISE_TO_MUSCLES = {
   'TNG Triceps Pushdown': ['Triceps'],
   'TNG Pure Triceps Pushdown': ['Triceps'],
   'TNG Dip': ['Triceps', 'Lower chest', 'Front delts'],
+  'NG Triceps Dip': ['Triceps', 'Lower chest', 'Front delts'],
+  'NG Triceps Extension': ['Triceps'],
+  'NG Triceps Pushdown': ['Triceps'],
 
   // Biceps
   'Barbell Curl': ['Biceps', 'Forearm'],
@@ -607,6 +717,8 @@ export const EXERCISE_TO_MUSCLES = {
   'Concentration Curl': ['Biceps'],
   'TNG Biceps Curl': ['Biceps', 'Forearm'],
   'TNG Pure Biceps Curl': ['Biceps', 'Forearm'],
+  'NG Biceps Curl': ['Biceps', 'Forearm'],
+  'NG Preacher Curl Machine': ['Biceps'],
 
   // Abs
   'Cable Crunch': ['Upper Abs'],
@@ -626,6 +738,9 @@ export const EXERCISE_TO_MUSCLES = {
   'TNG Pure Ab Crunch': ['Upper Abs'],
   'TNG Ab Machine': ['Upper Abs', 'Lower Abs'],
   'TNG Core Rotation': ['Obliques'],
+  'NG Ab Crunch': ['Upper Abs'],
+  'NG Ab Machine': ['Upper Abs', 'Lower Abs'],
+  'NG Torso Rotation': ['Obliques'],
 } as const satisfies Record<StrengthExercise, readonly MuscleGroup[]>
 
 // Optional helper map: muscle -> exercises
@@ -637,6 +752,7 @@ export const MUSCLE_TO_EXERCISES: Record<MuscleGroup, StrengthExercise[]> = {
     'Incline Machine Chest Press',
     'TNG Incline Chest Press',
     'TNG Pure Incline Chest Press',
+    'NG Incline Chest Press',
   ],
   'Middle chest': [
     'DB Bench Press',
@@ -651,12 +767,16 @@ export const MUSCLE_TO_EXERCISES: Record<MuscleGroup, StrengthExercise[]> = {
     'TNG Pure Chest Press',
     'TNG Pectoral Fly',
     'TNG Pure Pectoral Fly',
+    'NG Chest Press',
+    'NG Pec Deck Fly',
   ],
   'Lower chest': [
     'Decline DB Bench Press',
     'Decline Barbell Bench Press',
     'Chest Dip',
     'Bench Dip',
+    'NG Decline Chest Press',
+    'NG Triceps Dip',
   ],
   'Front delts': [
     'DB Bench Press',
@@ -679,6 +799,11 @@ export const MUSCLE_TO_EXERCISES: Record<MuscleGroup, StrengthExercise[]> = {
     'TNG Shoulder Press',
     'TNG Pure Shoulder Press',
     'TNG Dip',
+    'NG Chest Press',
+    'NG Incline Chest Press',
+    'NG Decline Chest Press',
+    'NG Shoulder Press',
+    'NG Triceps Dip',
   ],
   'Side delts': [
     'Barbell Overhead Press',
@@ -695,6 +820,8 @@ export const MUSCLE_TO_EXERCISES: Record<MuscleGroup, StrengthExercise[]> = {
     'TNG Pure Shoulder Press',
     'TNG Lateral Raise',
     'TNG Pure Lateral Raise',
+    'NG Shoulder Press',
+    'NG Lateral Raise',
   ],
   'Rear delts': [
     'Rear Delt Fly',
@@ -704,6 +831,7 @@ export const MUSCLE_TO_EXERCISES: Record<MuscleGroup, StrengthExercise[]> = {
     'Chest-Supported Rear Delt Raise',
     'TNG Rear Delt Fly',
     'TNG Pure Rear Delt Fly',
+    'NG Reverse Pec Deck',
   ],
   'Upper Abs': [
     'Push-Up',
@@ -719,6 +847,8 @@ export const MUSCLE_TO_EXERCISES: Record<MuscleGroup, StrengthExercise[]> = {
     'TNG Ab Crunch',
     'TNG Pure Ab Crunch',
     'TNG Ab Machine',
+    'NG Ab Crunch',
+    'NG Ab Machine',
   ],
   'Lower Abs': [
     'Conventional Deadlift',
@@ -731,6 +861,7 @@ export const MUSCLE_TO_EXERCISES: Record<MuscleGroup, StrengthExercise[]> = {
     'Decline Leg Raise',
     'Ab Machine',
     'TNG Ab Machine',
+    'NG Ab Machine',
   ],
   Obliques: [
     'Farmer Carry',
@@ -741,6 +872,7 @@ export const MUSCLE_TO_EXERCISES: Record<MuscleGroup, StrengthExercise[]> = {
     'Cable Woodchop',
     'Landmine Rotation',
     'TNG Core Rotation',
+    'NG Torso Rotation',
   ],
   Lats: [
     'Pull-Up',
@@ -755,6 +887,12 @@ export const MUSCLE_TO_EXERCISES: Record<MuscleGroup, StrengthExercise[]> = {
     'TNG Pulley',
     'TNG Row',
     'TNG Pure Row',
+    'NG Lat Pulldown',
+    'NG Seated Row',
+    'NG Chest-Supported Row',
+    'NG High Row',
+    'NG Low Row',
+    'NG Assisted Pull-Up',
   ],
   Traps: [
     'Upright Row',
@@ -768,6 +906,11 @@ export const MUSCLE_TO_EXERCISES: Record<MuscleGroup, StrengthExercise[]> = {
     'Farmer Hold',
     'TNG Row',
     'TNG Pure Row',
+    'NG Seated Row',
+    'NG Chest-Supported Row',
+    'NG High Row',
+    'NG Low Row',
+    'NG Shrug Machine',
   ],
   'Lower back': [
     'Conventional Deadlift',
@@ -778,6 +921,7 @@ export const MUSCLE_TO_EXERCISES: Record<MuscleGroup, StrengthExercise[]> = {
     'TNG Back Extension',
     'TNG Pure Back Extension',
     'TNG Hyperextension',
+    'NG Back Extension',
   ],
   Forearm: [
     'Pull-Up',
@@ -797,6 +941,10 @@ export const MUSCLE_TO_EXERCISES: Record<MuscleGroup, StrengthExercise[]> = {
     'TNG Pure Lat Pulldown',
     'TNG Biceps Curl',
     'TNG Pure Biceps Curl',
+    'NG Lat Pulldown',
+    'NG Assisted Pull-Up',
+    'NG Shrug Machine',
+    'NG Biceps Curl',
   ],
   Triceps: [
     'DB Bench Press',
@@ -826,6 +974,13 @@ export const MUSCLE_TO_EXERCISES: Record<MuscleGroup, StrengthExercise[]> = {
     'TNG Triceps Pushdown',
     'TNG Pure Triceps Pushdown',
     'TNG Dip',
+    'NG Chest Press',
+    'NG Incline Chest Press',
+    'NG Decline Chest Press',
+    'NG Shoulder Press',
+    'NG Triceps Dip',
+    'NG Triceps Extension',
+    'NG Triceps Pushdown',
   ],
   Biceps: [
     'Pull-Up',
@@ -845,6 +1000,12 @@ export const MUSCLE_TO_EXERCISES: Record<MuscleGroup, StrengthExercise[]> = {
     'TNG Pulley',
     'TNG Biceps Curl',
     'TNG Pure Biceps Curl',
+    'NG Lat Pulldown',
+    'NG High Row',
+    'NG Low Row',
+    'NG Assisted Pull-Up',
+    'NG Biceps Curl',
+    'NG Preacher Curl Machine',
   ],
 }
 
