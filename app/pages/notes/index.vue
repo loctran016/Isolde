@@ -311,10 +311,11 @@ watch([selectedSubject, selectedTopic, search, onlyTodo], () => {
 <template>
   <div class="i-healthicons:gastroenterology hidden"></div>
   <div class="i-healthicons:medicines-24px hidden"></div>
-  <main class="mx-auto pb-24 md:pb-4 w-full max-w-6xl px-3 md:px-6">
+  <main class="mx-auto pb-4 w-full max-w-6xl px-3 md:px-6">
     <div class="my-4 lg:my-6 space-y-4">
       <!-- Search -->
-      <div class="relative">
+      <div class="flex items-center gap-2">
+        <div class="relative min-w-0 flex-1">
         <span
           class="i-solar:magnifer-linear absolute left-3 top-1/2 -translate-y-1/2 text-stone-500 dark:text-white/60 pointer-events-none"
         />
@@ -325,7 +326,7 @@ watch([selectedSubject, selectedTopic, search, onlyTodo], () => {
           autocomplete="off"
           placeholder="Tìm ghi chú…"
           aria-label="Tìm ghi chú"
-          class="field w-full pl-9 pr-10 py-2 text-sm [&::-webkit-search-cancel-button]:hidden"
+          class="field w-full h-10 pl-9 pr-10 py-2 text-sm [&::-webkit-search-cancel-button]:hidden"
         />
         <button
           v-if="search"
@@ -336,6 +337,8 @@ watch([selectedSubject, selectedTopic, search, onlyTodo], () => {
         >
           <span class="i-solar:close-circle-line-duotone block" />
         </button>
+        </div>
+        <ExamLaunchBubble />
       </div>
 
       <!-- Filters: two brick-like rows you can swipe sideways; the arrow shows all of them at once -->
@@ -548,6 +551,5 @@ watch([selectedSubject, selectedTopic, search, onlyTodo], () => {
         </PaginationList>
       </PaginationRoot>
     </div>
-    <ExamLaunchBubble />
   </main>
 </template>
