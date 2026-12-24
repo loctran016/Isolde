@@ -7,8 +7,8 @@ useSeoMeta({ title: 'Lộc' })
 // ───────── Nội dung: sửa ở đây ─────────
 const avatar = '/home/avatar.jpeg' // SVG chân dung → public/me.svg (nên là hình có nền trong suốt)
 const links = [
-  { icon: 'i-tabler-brand-facebook', label: 'Facebook', href: 'https://facebook.com/' },
-  { icon: 'i-tabler-brand-github', label: 'GitHub', href: 'https://github.com/' },
+  { icon: 'i-tabler-brand-facebook', label: 'Facebook', href: 'https://facebook.com/trantanloc016' },
+  { icon: 'i-tabler-brand-github', label: 'GitHub', href: 'https://github.com/loctran016' },
 ]
 const intro =
   'Dạ con chào cô/chú, con là sinh viên Y3 đến từ trường ĐH Y Dược TP.HCM, hôm nay con xin phép đến hỏi bệnh mình ạ...'
