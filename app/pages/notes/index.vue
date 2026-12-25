@@ -11,7 +11,7 @@ import {
   PaginationPrev,
   PaginationRoot,
 } from 'reka-ui'
-import { breakpointsTailwind, useBreakpoints, useResizeObserver, useScroll } from '@vueuse/core'
+import { breakpointsTailwind, useBreakpoints, useScroll } from '@vueuse/core'
 import KindMenu from '~/components/notes/KindMenu.vue'
 import noteSubject from '~/data/noteSubject.js'
 import type { Kind } from '#shared/utils/kinds'
@@ -190,24 +190,6 @@ const pills = computed<Pill[]>(() => [
 
 const pillsExpanded = ref(false)
 
-// Rough width of a pill from its text, only used to balance the two rows
-const pillWidth = (p: Pill) =>
-  44 + (p.label.length + String(p.count).length) * 7.5 + (p.kind === 'todo' ? 18 : 0)
-
-// Two rows: each pill goes to the row that is shorter so far, so both rows end at about the same
-// place and the pills keep their own widths. Expanded: one list that wraps by itself.
-const pillRows = computed<Pill[][]>(() => {
-  if (pillsExpanded.value) return [pills.value]
-  const rows: Pill[][] = [[], []]
-  const used = [0, 0]
-  for (const p of pills.value) {
-    const r = used[0] <= used[1] ? 0 : 1
-    rows[r].push(p)
-    used[r] += pillWidth(p) + 8
-  }
-  return rows
-})
-
 const isActive = (p: Pill) =>
   p.kind === 'all'
     ? selectedSubject.value === 'all' && !onlyTodo.value
@@ -228,27 +210,35 @@ function pickPill(p: Pill) {
   }
 }
 
-const pillsEl = ref<HTMLElement>()
-const pillsOverflow = ref(false) // do the pills need more width than the screen has?
-const { arrivedState } = useScroll(pillsEl)
+// Folder pills: up to two rows (see useTwoRows). Subfolder chips: always one row
+const pillsBox = ref<HTMLElement>() // full width, including the "show all" button
+const pillsEl = ref<HTMLElement>() // the part that scrolls
+const pillsList = ref<HTMLElement>()
+const {
+  width: pillsWidth,
+  overflow: pillsOverflow,
+  ready: pillsReady,
+} = useTwoRows(pillsBox, pillsList, pills)
 
-function measurePills() {
-  const el = pillsEl.value
-  if (!el || pillsExpanded.value) return // measured only in the two-row layout
-  pillsOverflow.value = el.scrollWidth > el.clientWidth + 1
-}
-useResizeObserver(pillsEl, measurePills) // runs again when the width changes
-watch([pills, pillsExpanded], () => nextTick(measurePills))
-onMounted(() => nextTick(measurePills))
+const topicsEl = ref<HTMLElement>()
+const { arrivedState: pillsArrived } = useScroll(pillsEl, { observe: { mutation: true } })
+const { arrivedState: topicsArrived } = useScroll(topicsEl, { observe: { mutation: true } })
 
-// Soft fade on the side that still has pills to scroll to
-const pillsFade = computed(() => {
-  if (pillsExpanded.value || !pillsOverflow.value) return undefined
-  const left = arrivedState.left ? '#000 0' : 'transparent 0, #000 2.5rem'
-  const right = arrivedState.right ? '#000 100%' : '#000 calc(100% - 2.5rem), transparent 100%'
-  const mask = `linear-gradient(to right, ${left}, ${right})`
+// Soft fade on each side that still has something to scroll to
+function fade({ left, right }: { left: boolean; right: boolean }) {
+  if (left && right) return undefined
+  const start = left ? '#000 0' : 'transparent 0, #000 2.5rem'
+  const end = right ? '#000 100%' : '#000 calc(100% - 2.5rem), transparent 100%'
+  const mask = `linear-gradient(to right, ${start}, ${end})`
   return { maskImage: mask, WebkitMaskImage: mask }
-})
+}
+const pillsFade = computed(() =>
+  pillsExpanded.value || !pillsOverflow.value ? undefined : fade(pillsArrived),
+)
+const topicsFade = computed(() => fade(topicsArrived))
+
+// Another folder has other subfolders: start from the left again
+watch(topics, () => nextTick(() => topicsEl.value?.scrollTo({ left: 0 })))
 
 // ---- Opened from a note's breadcrumb as /notes?kind=lam-sang&subject=Nội khoa ----
 const route = useRoute()
@@ -356,39 +346,33 @@ watch([selectedKind, selectedSubject, selectedTopic, search, onlyTodo], () => {
         <ExamLaunchBubble />
       </div>
 
-      <!-- Filters: two brick-like rows you can swipe sideways; the arrow shows all of them at once -->
-      <div class="flex items-start gap-2">
+      <!-- Folder filter: fills the first row, then the second, then scrolls sideways -->
+      <div ref="pillsBox" class="flex items-start gap-2">
         <div
           ref="pillsEl"
           class="min-w-0 flex-1"
-          :class="
-            pillsExpanded
-              ? ''
-              : 'overflow-x-auto overscroll-x-contain scrollbar-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden'
-          "
+          :class="pillsExpanded ? '' : 'overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden'"
           :style="pillsFade"
         >
-          <div class="flex flex-col gap-2" :class="pillsExpanded ? '' : 'w-max'">
-            <div
-              v-for="(row, r) in pillRows"
-              :key="r"
-              class="flex gap-2"
-              :class="pillsExpanded ? 'flex-wrap' : 'flex-nowrap'"
+          <div
+            ref="pillsList"
+            class="flex flex-wrap gap-2"
+            :class="{ 'max-h-19 overflow-hidden': !pillsReady && !pillsExpanded }"
+            :style="!pillsExpanded && pillsWidth ? { width: `${pillsWidth}px` } : undefined"
+          >
+            <button
+              v-for="p in pills"
+              :key="p.key"
+              type="button"
+              class="pill shrink-0 whitespace-nowrap"
+              :class="isActive(p) ? 'pill-active' : 'pill-idle'"
+              :data-active="isActive(p)"
+              @click="pickPill(p)"
             >
-              <button
-                v-for="p in row"
-                :key="p.key"
-                type="button"
-                class="pill"
-                :class="isActive(p) ? 'pill-active' : 'pill-idle'"
-                :data-active="isActive(p)"
-                @click="pickPill(p)"
-              >
-                <span v-if="p.kind === 'todo'" class="i-solar:pin-bold" />
-                {{ p.label }}
-                <span class="opacity-70">{{ p.count }}</span>
-              </button>
-            </div>
+              <span v-if="p.kind === 'todo'" class="i-solar:pin-bold" />
+              {{ p.label }}
+              <span class="opacity-70">{{ p.count }}</span>
+            </button>
           </div>
         </div>
 
@@ -408,13 +392,18 @@ watch([selectedKind, selectedSubject, selectedTopic, search, onlyTodo], () => {
         </button>
       </div>
 
-      <!-- Subfolder filter: shown once a folder is picked -->
-      <div v-if="topics.length" class="flex flex-wrap gap-1.5">
+      <!-- Subfolder filter: one row, shown once a folder is picked -->
+      <div
+        v-if="topics.length"
+        ref="topicsEl"
+        class="flex gap-1.5 overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        :style="topicsFade"
+      >
         <button
           v-for="topic in ['all', ...topics]"
           :key="topic"
           type="button"
-          class="rounded-lg border px-2.5 py-1 text-xs transition-colors cursor-pointer"
+          class="shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1 text-xs transition-colors cursor-pointer"
           :class="selectedTopic === topic ? 'topic-active' : 'pill-idle'"
           :aria-pressed="selectedTopic === topic"
           @click="selectedTopic = topic"
