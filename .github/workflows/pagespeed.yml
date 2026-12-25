@@ -15,7 +15,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Chạy kiểm tra tốc độ (Lighthouse CI)
-        uses: treosh/lighthouse-ci-action@v11
+        uses: treosh/lighthouse-ci-action@v13
         with:
           configPath: './lighthouserc.json'
           uploadArtifacts: true
