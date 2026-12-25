@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { NavigationItem } from 'comark-content'
+import type { Kind } from '#shared/utils/kinds'
 
 // inline: render the trigger as a small round icon button (for the navbar) instead of the floating one
 defineProps<{ inline?: boolean }>()
@@ -22,12 +23,10 @@ const loading = ref(false)
 const failed = ref('')
 const inputEl = ref<HTMLInputElement>()
 const landing = useSearchLanding()
-const isBookMode = computed(() => {
-  try {
-    return decodeURIComponent(route.path).startsWith('/notes/Sách/')
-  } catch {
-    return route.path.startsWith('/notes/Sách/')
-  }
+// Search inside the collection you are in (note page: from the URL, list page: from ?kind=)
+const kind = computed<Kind>(() => {
+  const fromQuery = isKind(route.query.kind) ? route.query.kind : 'ly-thuyet'
+  return kindOfPath(route.path) ?? fromQuery
 })
 
 // ---- Page labels for each hit ("Nội khoa / Hô hấp / Hen PQ") ----
@@ -55,9 +54,7 @@ const labelByPath = computed(() => {
   walk(nav.value)
   return m
 })
-const pageLabel = (id: string) =>
-  labelByPath.value.get(normPath(id)) ??
-  (isBookMode.value ? normPath(id).slice('/notes/'.length).replace(/\//g, ' / ') : normPath(id))
+const pageLabel = (id: string) => labelByPath.value.get(normPath(id)) ?? safeDecode(normPath(id))
 
 // The top-level folder of a page ("Nội khoa" for "Nội khoa / Hô hấp / Hen PQ")
 const subjectOf = (path: string) => labelByPath.value.get(normPath(path))?.split(' / ')[0] ?? ''
@@ -111,8 +108,7 @@ function rankHits(list: Hit[], q: string): Hit[] {
 let seq = 0
 async function run() {
   const q = query.value.trim()
-  const searchPath = route.path
-  const bookMode = isBookMode.value
+  const searchKind = kind.value
   const mine = ++seq
   if (!q) {
     hits.value = []
@@ -122,16 +118,13 @@ async function run() {
   }
   loading.value = true
   try {
-    const res: Hit[] = bookMode
-      ? await $fetch<Hit[]>('/api/content/book-search', {
-          query: { path: searchPath, q },
-        })
-      : await (clientContent as any).search(q, {
-          limit: FETCH_LIMIT,
-          snippet: { columns: ['content'], around: 14, tag: 'mark' },
-        })
-    if (mine !== seq || searchPath !== route.path) return // a newer search or page has started
-    hits.value = (bookMode ? res : rankHits(Array.isArray(res) ? res : [], q)).slice(0, SHOW_LIMIT)
+    const res: Hit[] = await (clientContent as any).search(q, {
+      instances: [searchKind.replaceAll('-', '_')],
+      limit: FETCH_LIMIT,
+      snippet: { columns: ['content'], around: 14, tag: 'mark' },
+    })
+    if (mine !== seq || searchKind !== kind.value) return // a newer search or collection
+    hits.value = rankHits(Array.isArray(res) ? res : [], q).slice(0, SHOW_LIMIT)
     active.value = 0
     failed.value = ''
   } catch (e: any) {
@@ -146,7 +139,7 @@ async function run() {
   }
 }
 const debouncedRun = useDebounceFn(run, 180)
-watch([query, () => route.path], () => {
+watch([query, () => route.path, kind], () => {
   loading.value = !!query.value.trim()
   debouncedRun()
 })
@@ -247,8 +240,8 @@ function enter() {
               type="search"
               inputmode="search"
               autocomplete="off"
-              :placeholder="isBookMode ? 'Tìm trong sách này...' : 'Tìm trong nội dung ghi chú…'"
-              :aria-label="isBookMode ? 'Tìm trong sách này' : 'Tìm trong nội dung ghi chú'"
+              placeholder="Tìm trong nội dung ghi chú…"
+              aria-label="Tìm trong nội dung ghi chú"
               class="w-full bg-transparent py-3.5 pl-11 pr-12 text-base outline-none placeholder:opacity-60 [&::-webkit-search-cancel-button]:hidden"
             />
             <button
@@ -295,9 +288,7 @@ function enter() {
               Không có kết quả cho "{{ query.trim() }}".
             </li>
             <li v-else-if="!query.trim()" class="px-4 py-6 text-center text-sm opacity-60">
-              {{
-                isBookMode ? 'Gõ để tìm trong sách này.' : 'Gõ để tìm trong nội dung các ghi chú.'
-              }}
+              Gõ để tìm trong nội dung các ghi chú.
             </li>
           </ul>
 

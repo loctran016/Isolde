@@ -4,8 +4,8 @@ import { renderPdf } from 'comark-pdf'
 import { posix } from 'node:path'
 
 interface PdfOptions {
-  /** Same prefix as fs('./content', { prefix }) -- without slashes. */
-  prefix?: string
+  /** Folder of this instance inside ./content, e.g. "lam-sang". */
+  folder?: string
   /** Nitro server-assets storage that holds the raw .md and image files (see nuxt.config). */
   assets?: string
 }
@@ -110,11 +110,11 @@ async function replaceAsync(s: string, re: RegExp, fn: (...m: string[]) => Promi
 }
 
 export default defineContentPlugin<PdfOptions, PdfMethods>((options = {}) => {
-  const prefix = (options.prefix ?? 'notes').replace(/^\/+|\/+$/g, '')
+  const folder = options.folder ?? ''
   const assets = options.assets ?? 'assets:notes-raw'
-  const stripPrefix = (k: string) => nfc(k).replace(/^\/+/, '').replace(new RegExp(`^${prefix}/`), '')
-  // storage keys use ":" as the folder separator
-  const normKey = (k: string) => stripPrefix(k.replaceAll(':', '/'))
+  const inFolder = (k: string) => nfc(folder ? `${folder}/${k}` : k)
+  // storage keys use ":" as the folder separator; they are relative to ./content
+  const normKey = (k: string) => nfc(k.replaceAll(':', '/')).replace(/^\/+/, '')
 
   return {
     name: 'pdf',
@@ -142,7 +142,7 @@ export default defineContentPlugin<PdfOptions, PdfMethods>((options = {}) => {
         info.metaKey = file.meta.key
         info.metaStem = file.meta.stem
 
-        const want = stripPrefix(file.meta.stem + file.meta.extension)
+        const want = inFolder(file.meta.stem + file.meta.extension)
         info.want = want
 
         // 1) raw files bundled as Nitro server assets (works on Vercel)
@@ -153,12 +153,9 @@ export default defineContentPlugin<PdfOptions, PdfMethods>((options = {}) => {
           store = await openStorage()
           info.assetKeyCount = store.keys.length
           info.sampleAssetKeys = store.keys.slice(0, 5)
-          const hit =
-            store.byNorm.get(want) ??
-            [...store.byNorm.keys()].find((k) => k.endsWith(`/${want}`) || want.endsWith(`/${k}`))
-          if (hit) {
-            rawKey = hit
-            raw = toText(await store.st.getItem(store.byNorm.get(hit) ?? hit))
+          if (store.byNorm.has(want)) {
+            rawKey = want
+            raw = toText(await store.st.getItem(store.byNorm.get(want)!))
           }
         } catch (e) {
           info.assetsError = String(e)
@@ -169,17 +166,13 @@ export default defineContentPlugin<PdfOptions, PdfMethods>((options = {}) => {
           const source = content.getSource(file.meta.source) ?? content.getSource()
           info.sourceAvailable = !!source
           if (source) {
-            const afterInstance = file.meta.key.replace(/^[^/]+\//, '')
-            for (const k of new Set([afterInstance, stripPrefix(afterInstance), file.meta.stem + file.meta.extension])) {
-              try {
-                const r = toText(await source.getItem(k))
-                if (r) {
-                  raw = r
-                  rawKey = stripPrefix(k)
-                  break
-                }
-              } catch {}
-            }
+            try {
+              const r = toText(await source.getItem(file.meta.stem + file.meta.extension))
+              if (r) {
+                raw = r
+                rawKey = want
+              }
+            } catch {}
           }
         }
 
@@ -219,7 +212,9 @@ export default defineContentPlugin<PdfOptions, PdfMethods>((options = {}) => {
             const rel = nfc(posix.join(noteDir, safeDecode(src)))
             const base = nfc(posix.basename(safeDecode(src)))
             const hit =
-              store.byNorm.get(rel) ?? [...store.byNorm.keys()].find((k) => k.endsWith(`/${base}`) || k === base)
+              store.byNorm.has(rel)
+                ? rel
+                : [...store.byNorm.keys()].find((k) => k.startsWith(`${folder}/`) && k.endsWith(`/${base}`))
             if (!hit) return src
             const bytes = await store.st.getItemRaw(store.byNorm.get(hit) ?? hit)
             if (!bytes) return src
@@ -306,6 +301,35 @@ export default defineContentPlugin<PdfOptions, PdfMethods>((options = {}) => {
           return { bytes, title }
         },
       }
+    },
+
+    // GET /api/content/pdf?path=/notes/...   (add &debug=1 to see how the raw markdown was looked up)
+    hub(hub) {
+      hub.addServeHandler('pdf', async ({ url }) => {
+        const path = url.searchParams.get('path') ?? ''
+        try {
+          await hub.init()
+          const owner = hub.owner(path) as unknown as PdfMethods | undefined
+          if (!owner) return new Response('PDF: note not found', { status: 404 })
+          if (url.searchParams.has('debug')) return Response.json(await owner.pdfDebug(path))
+
+          const out = await owner.pdf(path)
+          if (!out) {
+            return new Response(`PDF: raw markdown not found for "${path}". Open the same URL with &debug=1`, {
+              status: 404,
+            })
+          }
+          return new Response(out.bytes as BodyInit, {
+            headers: {
+              'content-type': 'application/pdf',
+              'content-disposition': `attachment; filename="note.pdf"; filename*=UTF-8''${encodeURIComponent(out.title)}.pdf`,
+            },
+          })
+        } catch (err) {
+          console.error('[pdf] render failed:', err)
+          return new Response(`PDF render failed: ${err instanceof Error ? err.message : String(err)}`, { status: 500 })
+        }
+      })
     },
   }
 })

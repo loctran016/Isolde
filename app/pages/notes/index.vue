@@ -13,6 +13,7 @@ import {
 } from 'reka-ui'
 import { breakpointsTailwind, useBreakpoints, useResizeObserver, useScroll } from '@vueuse/core'
 import noteSubject from '~/data/noteSubject.js'
+import type { Kind } from '#shared/utils/kinds'
 const island = getIsland('/notes')!
 
 useHead({
@@ -23,17 +24,6 @@ useHead({
 definePageMeta({ title: island.pageTitle, titleIcon: island.titleIcon })
 
 const { data: nav } = await useNotesNav()
-const {
-  data: books,
-  execute: loadBooks,
-  status,
-  error,
-} = await useAsyncData(
-  'note-books',
-  () => $fetch<Array<{ title: string; category: string; path: string }>>('/api/content/books'),
-  { immediate: false },
-)
-
 const breakpoints = useBreakpoints(breakpointsTailwind)
 const isLg = breakpoints.greaterOrEqual('xl')
 const isSm = breakpoints.greaterOrEqual('sm') // phones show a shorter pagination
@@ -41,10 +31,26 @@ const isSm = breakpoints.greaterOrEqual('sm') // phones show a shorter paginatio
 // 12 below lg (divides the 2- and 3-column grids), 24 from lg up (divides 3 and 4 columns)
 const itemsPerPage = computed(() => (isLg.value ? 16 : 12))
 const currentPage = ref(1)
+const selectedKind = ref<Kind>('ly-thuyet')
 const selectedSubject = ref('all')
-const selectedTopic = ref('all') // subfolder (notes) or category (books) inside the chosen subject
+const selectedTopic = ref('all') // subfolder inside the chosen subject
 const onlyTodo = ref(false)
 const search = ref('')
+
+// Icon classes are written out in full here so UnoCSS can find them
+const kindTabs: { id: Kind; label: string; icon: string }[] = [
+  { id: 'ly-thuyet', label: 'Lý thuyết', icon: 'i-tabler-notebook' },
+  { id: 'lam-sang', label: 'Lâm sàng', icon: 'i-tabler-stethoscope' },
+  { id: 'sach', label: 'Sách', icon: 'i-tabler-books' },
+]
+const activeKind = computed(() => kindTabs.find((k) => k.id === selectedKind.value)!)
+
+function pickKind(kind: Kind) {
+  if (kind === selectedKind.value) return
+  selectedKind.value = kind
+  selectedSubject.value = 'all'
+  onlyTodo.value = false
+}
 
 const [listRef] = useAutoAnimate({ duration: 200 })
 
@@ -88,7 +94,15 @@ watch(pinned, (value) => {
   } catch {}
 })
 
-const pinOrder = computed(() => new Map(pinned.value.map((path, i) => [path, i])))
+// Numbered separately inside each collection
+const pinOrder = computed(
+  () =>
+    new Map(
+      pinned.value
+        .filter((path) => kindOfPath(path) === selectedKind.value)
+        .map((path, i) => [path, i]),
+    ),
+)
 
 function togglePin(path: string) {
   pinned.value = pinOrder.value.has(path)
@@ -106,47 +120,40 @@ type NoteCard = {
   searchKey: string
 }
 
-const notePages = computed<NoteCard[]>(() =>
-  (nav.value?.[0]?.children ?? []).flatMap((folder) =>
-    (folder.children ?? []).flatMap((subfolder) =>
-      (subfolder.children ?? []).map((page) => {
-        const title = label(page) ?? page.title
-        return {
-          path: page.path,
-          title,
-          description: page.description,
-          subject: label(folder, 0) ?? '',
-          topic: label(subfolder, 1) ?? '',
-          icon: noteSubject[folder.title] ?? 'i-healthicons:medicines-24px',
-          searchKey: normalize(title),
-        }
-      }),
-    ),
-  ),
+// Folder names may come back as "Nội khoa", "Noi-khoa"..., so compare them loosely
+const iconKey = (s: string) => normalize(s).replace(/[^a-z0-9]/g, '')
+const subjectIcons = new Map(
+  Object.entries(noteSubject as Record<string, string>).map(([name, icon]) => [iconKey(name), icon]),
 )
 
-const bookPages = computed<NoteCard[]>(() =>
-  (books.value ?? []).map((book) => ({
-    path: book.path,
-    title: book.title,
-    subject: 'Sách',
-    topic: book.category,
-    icon: 'i-solar:book-bookmark-minimalistic-line-duotone',
-    searchKey: normalize(`${book.title} ${book.category}`),
-  })),
-)
+// Every note below a folder, however deep
+const leaves = (items: NavigationItem[] = []): NavigationItem[] =>
+  items.flatMap((item) => [...(item.page !== false ? [item] : []), ...leaves(item.children)])
 
-const bookCategories = computed(() =>
-  [...new Set(bookPages.value.map((book) => book.topic))].sort((a, b) =>
-    a.localeCompare(b, 'vi', { numeric: true }),
-  ),
-)
+// nav: /notes -> one folder per collection -> parentfolder -> subfolder -> note
+const notePages = computed<NoteCard[]>(() => {
+  const root = nav.value?.[0]?.children?.find((c) => c.path === `/notes/${selectedKind.value}`)
+  return leaves(root?.children).map((page) => {
+    const parts = (page.stem ?? '').split('/').map(stripPrefix)
+    const title = parts.at(-1) ?? page.title
+    const subject = parts.length > 1 ? parts[0]! : 'Khác'
+    const topic = parts.length > 2 ? parts[1]! : ''
+    return {
+      path: page.path,
+      title,
+      description: page.description,
+      subject,
+      topic,
+      icon: subjectIcons.get(iconKey(subject)) ?? 'i-healthicons:medicines-24px',
+      searchKey: normalize(`${title} ${topic}`),
+    }
+  })
+})
 
-// Second filter row: subfolders of the chosen folder (notes keep their folder order), or book categories
+// Second filter row: subfolders of the chosen folder
 const topics = computed(() => {
   const subject = selectedSubject.value
   if (subject === 'all') return []
-  if (subject === 'Sách') return bookCategories.value
   return [
     ...new Set(notePages.value.filter((p) => p.subject === subject).map((p) => p.topic)),
   ].filter(Boolean)
@@ -155,10 +162,7 @@ const topics = computed(() => {
 const subjects = computed(() => {
   const counts = new Map<string, number>()
   for (const p of notePages.value) counts.set(p.subject, (counts.get(p.subject) ?? 0) + 1)
-  return [
-    ...[...counts].map(([name, count]) => ({ name, count })),
-    { name: 'Sách', count: books.value ? bookPages.value.length : null },
-  ]
+  return [...counts].map(([name, count]) => ({ name, count }))
 })
 
 // Count only pins that still exist (a renamed or deleted note won't inflate it)
@@ -169,7 +173,7 @@ type Pill = {
   key: string
   kind: 'all' | 'todo' | 'subject'
   label: string
-  count: number | null
+  count: number
 }
 
 const pills = computed<Pill[]>(() => [
@@ -187,7 +191,7 @@ const pillsExpanded = ref(false)
 
 // Rough width of a pill from its text, only used to balance the two rows
 const pillWidth = (p: Pill) =>
-  44 + (p.label.length + String(p.count ?? '').length) * 7.5 + (p.kind === 'todo' ? 18 : 0)
+  44 + (p.label.length + String(p.count).length) * 7.5 + (p.kind === 'todo' ? 18 : 0)
 
 // Two rows: each pill goes to the row that is shorter so far, so both rows end at about the same
 // place and the pills keep their own widths. Expanded: one list that wraps by itself.
@@ -245,7 +249,7 @@ const pillsFade = computed(() => {
   return { maskImage: mask, WebkitMaskImage: mask }
 })
 
-// ---- Opened from a note's breadcrumb as /notes?subject=Nội khoa: select that pill ----
+// ---- Opened from a note's breadcrumb as /notes?kind=lam-sang&subject=Nội khoa ----
 const route = useRoute()
 const router = useRouter()
 
@@ -257,6 +261,8 @@ function scrollActivePill() {
 }
 
 function applyQuery() {
+  const k = route.query.kind
+  selectedKind.value = isKind(k) ? k : 'ly-thuyet'
   const s = route.query.subject
   const wanted = typeof s === 'string' ? s : 'all'
   // an unknown name (a renamed folder, a typed URL) falls back to "Tất cả"
@@ -269,21 +275,23 @@ function applyQuery() {
 
 // Client only (like the pins above), so the prerendered page and the first client render match
 onMounted(applyQuery)
-watch(() => route.query.subject, applyQuery) // e.g. the notes icon in the header (no ?subject) resets it
+watch(() => [route.query.kind, route.query.subject], applyQuery)
 
-// Keep the address in step with the chosen pill, so Back, Reload and shared links keep the filter
-watch(selectedSubject, (s) => {
-  if (s === 'Sách' && !books.value) void loadBooks()
+// Keep the address in step with the filters, so Back, Reload and shared links keep them
+watch([selectedKind, selectedSubject], ([kind, subject]) => {
   selectedTopic.value = 'all'
-  const current = typeof route.query.subject === 'string' ? route.query.subject : 'all'
-  if (s === current) return
-  router.replace({ query: { ...route.query, subject: s === 'all' ? undefined : s } })
+  const query = {
+    ...route.query,
+    kind: kind === 'ly-thuyet' ? undefined : kind,
+    subject: subject === 'all' ? undefined : subject,
+  }
+  if (query.kind === route.query.kind && query.subject === route.query.subject) return
+  router.replace({ query })
 })
 
 const filteredPages = computed(() => {
   const q = normalize(search.value)
-  const source = selectedSubject.value === 'Sách' ? bookPages.value : notePages.value
-  const matches = source.filter(
+  const matches = notePages.value.filter(
     (p) =>
       (selectedSubject.value === 'all' || p.subject === selectedSubject.value) &&
       (selectedTopic.value === 'all' || p.topic === selectedTopic.value) &&
@@ -303,7 +311,7 @@ const pagedPages = computed(() => {
   return filteredPages.value.slice(start, start + itemsPerPage.value)
 })
 
-watch([selectedSubject, selectedTopic, search, onlyTodo], () => {
+watch([selectedKind, selectedSubject, selectedTopic, search, onlyTodo], () => {
   currentPage.value = 1
 })
 </script>
@@ -313,6 +321,40 @@ watch([selectedSubject, selectedTopic, search, onlyTodo], () => {
   <div class="i-healthicons:medicines-24px hidden"></div>
   <main class="mx-auto pb-4 w-full max-w-6xl px-3 md:px-6">
     <div class="my-4 lg:my-6 space-y-4">
+      <!-- Title + collection switch -->
+      <header class="flex flex-wrap items-center justify-between gap-3">
+        <h1 class="flex items-center gap-2 text-2xl font-bold font-head">
+          <span
+            :class="activeKind.icon"
+            class="text-purple-600 dark:text-island-lilac"
+            aria-hidden="true"
+          />
+          {{ activeKind.label }}
+        </h1>
+        <div
+          role="group"
+          aria-label="Chọn loại ghi chú"
+          class="flex w-full gap-1 rounded-lg border border-purple-300/30 p-1 sm:w-auto"
+        >
+          <button
+            v-for="k in kindTabs"
+            :key="k.id"
+            type="button"
+            class="flex flex-1 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 text-sm transition-colors sm:flex-none"
+            :class="
+              selectedKind === k.id
+                ? 'bg-island-accent text-white'
+                : 'opacity-70 hover:bg-island-accent/15 hover:opacity-100'
+            "
+            :aria-pressed="selectedKind === k.id"
+            @click="pickKind(k.id)"
+          >
+            <span :class="k.icon" aria-hidden="true" />
+            {{ k.label }}
+          </button>
+        </div>
+      </header>
+
       <!-- Search -->
       <div class="flex items-center gap-2">
         <div class="relative min-w-0 flex-1">
@@ -365,25 +407,13 @@ watch([selectedSubject, selectedTopic, search, onlyTodo], () => {
                 :key="p.key"
                 type="button"
                 class="pill"
-                :class="
-                  p.label === 'Sách'
-                    ? isActive(p)
-                      ? 'pill-book-active'
-                      : 'pill-book-idle'
-                    : isActive(p)
-                      ? 'pill-active'
-                      : 'pill-idle'
-                "
+                :class="isActive(p) ? 'pill-active' : 'pill-idle'"
                 :data-active="isActive(p)"
                 @click="pickPill(p)"
               >
                 <span v-if="p.kind === 'todo'" class="i-solar:pin-bold" />
-                <span
-                  v-else-if="p.label === 'Sách'"
-                  class="i-solar:book-bookmark-minimalistic-line-duotone"
-                />
                 {{ p.label }}
-                <span v-if="p.count !== null" class="opacity-70">{{ p.count }}</span>
+                <span class="opacity-70">{{ p.count }}</span>
               </button>
             </div>
           </div>
@@ -405,22 +435,14 @@ watch([selectedSubject, selectedTopic, search, onlyTodo], () => {
         </button>
       </div>
 
-      <!-- Subfolder filter: shown once a folder (or Sách) is picked -->
+      <!-- Subfolder filter: shown once a folder is picked -->
       <div v-if="topics.length" class="flex flex-wrap gap-1.5">
         <button
           v-for="topic in ['all', ...topics]"
           :key="topic"
           type="button"
           class="rounded-lg border px-2.5 py-1 text-xs transition-colors cursor-pointer"
-          :class="
-            selectedSubject === 'Sách'
-              ? selectedTopic === topic
-                ? 'topic-book-active'
-                : 'pill-book-idle'
-              : selectedTopic === topic
-                ? 'topic-active'
-                : 'pill-idle'
-          "
+          :class="selectedTopic === topic ? 'topic-active' : 'pill-idle'"
           :aria-pressed="selectedTopic === topic"
           @click="selectedTopic = topic"
         >
@@ -447,7 +469,7 @@ watch([selectedSubject, selectedTopic, search, onlyTodo], () => {
               <span :class="icon" class="text-lg shrink-0 text-purple-600 dark:text-island-lilac"></span>
               <span class="truncate">
                 {{ subject }}
-                <span class="opacity-50 mx-0.5">·</span>
+                <span v-if="topic" class="opacity-50 mx-0.5">·</span>
                 <span class="font-bold dark:text-white/90">{{ topic }}</span>
               </span>
             </div>
@@ -472,7 +494,6 @@ watch([selectedSubject, selectedTopic, search, onlyTodo], () => {
 
           <!-- Pin (a sibling of the link, so it never triggers navigation) -->
           <button
-            v-if="subject !== 'Sách'"
             type="button"
             class="absolute top-2 right-2 z-10 flex items-center gap-1 rounded-full px-2 py-1 text-xs transition-colors"
             :class="
@@ -493,19 +514,7 @@ watch([selectedSubject, selectedTopic, search, onlyTodo], () => {
       </ul>
 
       <p v-if="!filteredPages.length" class="text-center opacity-60 py-8">
-        <template v-if="selectedSubject === 'Sách' && status === 'pending'">
-          Đang tải sách…
-        </template>
-        <template v-else-if="selectedSubject === 'Sách' && (status === 'error' || error)">
-          Không tải được danh sách sách.
-          <button type="button" class="underline cursor-pointer" @click="loadBooks()">
-            Thử lại
-          </button>
-        </template>
-        <template v-else-if="selectedSubject === 'Sách' && status === 'success' && !bookPages.length">
-          Chưa có sách nào.
-        </template>
-        <template v-else-if="search"> Không tìm thấy ghi chú nào cho "{{ search }}". </template>
+        <template v-if="search"> Không tìm thấy ghi chú nào cho "{{ search }}". </template>
         <template v-else-if="onlyTodo">
           Chưa ghim ghi chú nào. Bấm biểu tượng ghim trên thẻ để thêm vào danh sách ôn.
         </template>

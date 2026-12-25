@@ -2,124 +2,6 @@
 
 import { content } from './server/utils/content'
 import { fileURLToPath } from 'node:url'
-import { existsSync, readdirSync, type Dirent } from 'node:fs'
-import { mkdir, readdir, writeFile } from 'node:fs/promises'
-import { resolve } from 'node:path'
-
-const contentDirectory = fileURLToPath(new URL('./content/', import.meta.url))
-
-function findBooksDirectoryAtConfigRead() {
-  if (!existsSync(contentDirectory)) return undefined
-  try {
-    const entry = readdirSync(contentDirectory, { withFileTypes: true }).find(
-      (item) => item.isDirectory() && item.name.normalize('NFC') === 'Sách',
-    )
-    if (!entry) return undefined
-    const directory = resolve(contentDirectory, entry.name)
-    return existsSync(directory) ? directory : undefined
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined
-    throw error
-  }
-}
-
-const booksDirectoryAtConfigRead = findBooksDirectoryAtConfigRead()
-
-async function writeBookManifest() {
-  const contentExists = existsSync(contentDirectory)
-  let entries: Dirent[] = []
-  let scanError: unknown
-
-  try {
-    if (contentExists) entries = await readdir(contentDirectory, { withFileTypes: true })
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') scanError = error
-  }
-
-  console.log('[book-manifest] content directory exists:', contentExists)
-  console.log(
-    '[book-manifest] content subdirectories (NFC/NFD):',
-    entries
-      .filter((entry) => entry.isDirectory())
-      .map((entry) => ({
-        name: entry.name,
-        NFC: entry.name.normalize('NFC'),
-        NFD: entry.name.normalize('NFD'),
-      })),
-  )
-
-  const booksEntry = entries.find(
-    (entry) => entry.isDirectory() && entry.name.normalize('NFC') === 'Sách',
-  )
-  const books: { title: string; category: string; path: string }[] = []
-  if (booksEntry && !scanError) {
-    const sourceDirectory = resolve(contentDirectory, booksEntry.name)
-    try {
-      const directories = await readdir(sourceDirectory, { withFileTypes: true })
-      console.log(
-        '[book-manifest] book directories found:',
-        directories.filter((entry) => entry.isDirectory()).length,
-      )
-      directories.sort((a, b) => a.name.localeCompare(b.name, 'vi', { numeric: true }))
-      const rootMarkdown = directories.filter(
-        (entry) => entry.isFile() && /\.md$/i.test(entry.name),
-      )
-      for (const entry of rootMarkdown) {
-        console.warn(`[book-manifest] bỏ qua sách không có nhóm: content/Sách/${entry.name}`)
-      }
-
-      for (const category of directories) {
-        if (!category.isDirectory() || category.name.startsWith('.')) continue
-        const categoryName = category.name.normalize('NFC')
-        const files = await readdir(resolve(sourceDirectory, category.name), {
-          withFileTypes: true,
-        })
-        files.sort((a, b) => a.name.localeCompare(b.name, 'vi', { numeric: true }))
-        for (const file of files) {
-          if (
-            !file.isFile() ||
-            !/\.md$/i.test(file.name) ||
-            file.name.startsWith('.') ||
-            /(?:~|\.tmp|\.temp|\.swp|\.swo)$/i.test(file.name)
-          ) {
-            continue
-          }
-          const title = file.name
-            .replace(/\.md$/i, '')
-            .replace(/^\d+\.(?=\D)\s*/, '')
-            .normalize('NFC')
-          books.push({
-            title,
-            category: categoryName,
-            path: `/notes/Sách/${categoryName}/${file.name.replace(/\.md$/i, '').normalize('NFC')}`,
-          })
-        }
-      }
-      books.sort(
-        (a, b) =>
-          a.category.localeCompare(b.category, 'vi', { numeric: true }) ||
-          a.title.localeCompare(b.title, 'vi', { numeric: true }),
-      )
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') scanError = error
-      books.length = 0
-    }
-  }
-
-  const manifestDirectory = fileURLToPath(new URL('./.nuxt/generated-book-assets/', import.meta.url))
-  await mkdir(manifestDirectory, { recursive: true })
-  await writeFile(resolve(manifestDirectory, 'book-manifest.json'), JSON.stringify(books))
-
-  if (scanError) throw scanError
-  if (books.length === 0) {
-    console.error(
-      'Không tìm thấy content/Sách: kiểm tra con trỏ submodule content và .gitignore của repo content; production sẽ không có sách',
-    )
-    if (process.env.REQUIRE_BOOKS === '1') {
-      throw new Error('Không tìm thấy sách trong content/Sách')
-    }
-  }
-}
 
 export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
@@ -138,7 +20,7 @@ export default defineNuxtConfig({
     '@nuxtjs/cloudinary',
     '@vercel/speed-insights',
     '@nuxt/image',
-    '@comark/nuxt',
+    '@comark/vue',
     '@nuxtjs/google-fonts',
   ],
   image: {
@@ -160,32 +42,6 @@ export default defineNuxtConfig({
       {
         baseName: 'notes-raw',
         dir: fileURLToPath(new URL('./content', import.meta.url)),
-        ignore: ['Sách/**', 'Sa\u0301ch/**'],
-      },
-      ...(booksDirectoryAtConfigRead
-        ? [
-            {
-              baseName: 'notes-books',
-              dir: booksDirectoryAtConfigRead,
-              pattern:
-                '**/*.{md,MD,png,PNG,jpg,JPG,jpeg,JPEG,gif,GIF,webp,WEBP,avif,AVIF,svg,SVG,ico,ICO,bmp,BMP,mp4,MP4,webm,WEBM,ogg,OGG,mp3,MP3,wav,WAV,aac,AAC,pdf,PDF}',
-              ignore: [
-                '**/.DS_Store',
-                '**/._*',
-                '**/*~',
-                '**/*.tmp',
-                '**/*.temp',
-                '**/*.swp',
-                '**/*.swo',
-                '**/.#*',
-              ],
-            },
-          ]
-        : []),
-      {
-        baseName: 'notes-books-manifest',
-        dir: fileURLToPath(new URL('./.nuxt/generated-book-assets/', import.meta.url)),
-        pattern: 'book-manifest.json',
       },
       // TTF fonts with Vietnamese glyphs for the PDF export (put them in server/assets/fonts/)
       {
@@ -226,6 +82,7 @@ export default defineNuxtConfig({
         'elkjs',
         'elkjs/lib/elk.bundled.js',
         '@comark/vue',
+        '@comark/plugin-beautiful-mermaid/vue',
         '@giscus/vue',
         '@markmap/element',
         '@regle/core',
@@ -340,9 +197,9 @@ export default defineNuxtConfig({
     },
   ],
   hooks: {
-    'nitro:build:before': writeBookManifest,
     'prerender:routes': async (ctx) => {
-      const pages = await content.list()
+      // Books are not prerendered (as before): they are large and must not get generated audio
+      const pages = await content.list(['ly_thuyet', 'lam_sang'])
       for (const page of pages) {
         ctx.routes.add(page.path)
       }

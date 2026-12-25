@@ -73,6 +73,7 @@ for n, (cid, text) in enumerate(todo, 1):
         )
         print(f"[{n}/{len(todo)}] {cid}")
     except Exception as e:  # one bad clip must not stop the run
+        (OUT / f"{cid}.mp3").unlink(missing_ok=True)  # never publish a half-written file
         print(f"[{n}/{len(todo)}] skipped {cid}: {e}")
     finally:
         wav.unlink(missing_ok=True)

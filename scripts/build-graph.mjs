@@ -1,7 +1,8 @@
 import { readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { join, relative, sep, basename, dirname, posix } from 'node:path'
 
-const CONTENT_DIR = 'content' // the folder that directly holds "Nội khoa/", "Tiêu hoá/", ...
+const CONTENT_DIR = 'content'
+const KINDS = ['ly-thuyet', 'lam-sang', 'sach'] // same list as shared/utils/kinds.ts
 const OUT = 'public/graph.json'
 
 const stripPrefix = (s) => s.replace(/^\d+\.(?=\D)\s*/, '')
@@ -22,11 +23,12 @@ function walk(dir) {
   })
 }
 
-const files = walk(CONTENT_DIR).map((p) => {
+const files = KINDS.flatMap((kind) => walk(join(CONTENT_DIR, kind))).map((p) => {
   const stem = relative(CONTENT_DIR, p).split(sep).join('/').replace(/\.md$/, '')
   return {
     p,
-    stem,
+    stem, // starts with the collection: "lam-sang/1.Nội khoa/..."
+    kind: stem.split('/')[0],
     stripped: stem.split('/').map(stripPrefix).join('/'),
     name: stripPrefix(basename(stem)),
   }
@@ -49,20 +51,20 @@ const byStem = new Map(
 function resolve(target, from) {
   const raw = decodeSafe(target).replace(/\.md$/i, '').trim()
 
-  // Path-style links: relative ("../x/y") or from the vault root ("x/y")
+  // Path-style links: relative ("../x/y"), from content/ ("sach/x/y") or from this collection ("x/y")
   if (raw.includes('/')) {
     const dir = posix.dirname(from.stem)
-    for (const c of [posix.join(dir, raw), posix.normalize(raw)]) {
+    for (const c of [posix.join(dir, raw), raw, posix.join(from.kind, raw)]) {
       const hit = byStem.get(norm(posix.normalize(c)))
       if (hit) return hit
     }
   }
 
-  // Bare names: look the file up anywhere, preferring the same subject folder
+  // Bare names: prefer the same collection and subject, then the same collection
   const cands = byName.get(norm(raw.split('/').at(-1))) ?? []
-  if (!cands.length) return null
-  const top = from.stem.split('/')[0]
-  return cands.find((f) => f.stem.split('/')[0] === top) ?? cands[0]
+  const subject = from.stem.split('/')[1]
+  const same = cands.filter((f) => f.kind === from.kind)
+  return same.find((f) => f.stem.split('/')[1] === subject) ?? same[0] ?? cands[0] ?? null
 }
 
 const WIKI = /(?<!!)\[\[([^\]|#]+?)(?:#[^\]|]*)?(?:\|[^\]]*)?\]\]/g
@@ -89,7 +91,9 @@ for (const f of files) {
 const nodes = files.map((f) => ({
   id: f.stem,
   name: f.name,
-  group: stripPrefix(f.stem.split('/')[0]),
+  kind: f.kind,
+  // colour by subject; a note sitting directly in the collection has none
+  group: f.stem.split('/').length > 2 ? stripPrefix(f.stem.split('/')[1]) : 'Khác',
 }))
 
 mkdirSync(dirname(OUT), { recursive: true })

@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import type { NavigationItem } from 'comark-content'
+import type { Kind } from '#shared/utils/kinds'
 
 const island = getIsland('/notes')!
 useHead({ title: 'Graph' })
 definePageMeta({ title: island.pageTitle, titleIcon: island.titleIcon })
 
-type GNode = { id: string; name: string; group: string; deg?: number }
+type GNode = { id: string; name: string; kind: Kind; group: string; deg?: number }
 type GLink = { source: string; target: string }
 
 const { data: nav } = await useNotesNav()
@@ -14,13 +15,20 @@ const pathByStem = computed(() => {
   const m = new Map<string, string>()
   const walk = (items: NavigationItem[] = []) => {
     for (const i of items) {
-      if (i.stem && i.page !== false) m.set(i.stem, i.path)
+      // graph ids start with the collection, nav stems do not
+      if (i.stem && i.page !== false) m.set(`${kindOfPath(i.path)}/${i.stem}`, i.path)
       walk(i.children)
     }
   }
   walk(nav.value)
   return m
 })
+
+const KIND_LABEL: Record<Kind, string> = {
+  'ly-thuyet': 'Lý thuyết',
+  'lam-sang': 'Lâm sàng',
+  sach: 'Sách',
+}
 
 const PALETTE = [
   '#c084fc',
@@ -114,7 +122,7 @@ onMounted(async () => {
 
   function select(n: GNode | null) {
     selected.value = n?.id ?? null
-    selectedName.value = n?.name ?? ''
+    selectedName.value = n ? `${n.name} (${KIND_LABEL[n.kind]})` : ''
     focus = n ? new Set([n.id, ...neighbors.get(n.id)!]) : null
     graph.refresh()
   }

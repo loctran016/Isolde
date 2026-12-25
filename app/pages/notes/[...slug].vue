@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import type { NavigationItem } from 'comark-content'
 import type { MarkdownItPlugin } from 'comark'
-import mermaid, { Mermaid } from '@comark/nuxt/plugins/mermaid'
+import mermaid from '@comark/plugin-beautiful-mermaid'
+import { Mermaid } from '@comark/plugin-beautiful-mermaid/vue'
 import NoteDetails from '~/components/notes/NoteDetails.vue'
 import NoteMarkmap from '~/components/notes/NoteMarkmap.vue'
 import ClinicalMatrix from '~/components/notes/ClinicalMatrix.vue'
@@ -26,11 +27,10 @@ const giscusTheme = computed(() => {
 // const { plugins: comarkUiPlugins, components: comarkUiComponents } = comarkUi()
 
 const multimdTablePlugin: MarkdownItPlugin = (md) => {
-  md.use(markdownItMultimdTable, {
-    multiline: true,
-    rowspan: true,
-    headerless: true,
-  })
+  // same fix as in server/utils/content.ts
+  const parser = md as any
+  if (!parser.utils.assign) parser.utils = { ...parser.utils, assign: Object.assign }
+  parser.use(markdownItMultimdTable, { multiline: true, rowspan: true, headerless: true })
 }
 
 const multimdTable = defineComarkPlugin(() => ({
@@ -44,34 +44,22 @@ const plugins = [multimdTable(), mermaid()]
 
 const route = useRoute()
 const path = route.path.replace(/\/+$/, '') || '/'
-const decodedPath = (() => {
-  try {
-    return decodeURIComponent(path)
-  } catch {
-    return path
-  }
-})()
-const isBookPage = decodedPath.startsWith('/notes/Sách/')
-const { data: page, error } = await useAsyncData(path, () =>
-  isBookPage
-    ? $fetch<Awaited<ReturnType<typeof clientContent.get>>>('/api/content/book-page', {
-        query: { path },
-      })
-    : clientContent.get(path),
-)
+const { data: page, error } = await useAsyncData(path, () => clientContent.get(path))
 const island = getIsland('/notes')!
 
 // Strip "1." / "2." ordering prefixes (leaves "1.5 mg" and "1.2.x" alone)
 // const pageTitles = page.value.meta.stem.split('/').map((s) => s.replace(/^\d+\.(?=\D)\s*/, ''))
 
-// Browser tab title: "Suy tim | Notes Island" (the note's own description is used when it has one)
-const pageTitles = [
-  ...(isBookPage ? ['Sách'] : []),
-  ...page.value.meta.stem.split('/').map((s) => s.replace(/^\d+\.(?=\D)\s*/, '')),
-]
+if (!page.value) {
+  throw createError({ statusCode: 404, message: 'Page not found' })
+}
 
-const titleIndex = isBookPage ? pageTitles.length - 1 : 2
-const noteTitle = pageTitles[titleIndex] || island.pageTitle
+// Browser tab title: "Suy tim | Notes Island" (the note's own description is used when it has one)
+const pageTitles = page.value.meta.stem.split('/').map((s) => s.replace(/^\d+\.(?=\D)\s*/, ''))
+// "ly_thuyet" -> "ly-thuyet"
+const kind = page.value.meta.source.replaceAll('_', '-')
+
+const noteTitle = pageTitles.at(-1) || island.pageTitle
 useHead({
   title: `${noteTitle} | ${island.pageTitle}`,
   meta: [{ name: 'description', content: page.value.data?.description || island.description }],
@@ -87,12 +75,6 @@ definePageMeta({
 if (error.value) {
   console.error('Content fetch error:', error.value)
 }
-
-if (!page.value) {
-  throw createError({ statusCode: 404, message: 'Page not found' })
-}
-
-// Strip "1." / "2." ordering prefixes (leaves "1.5 mg" and "1.2.x" alone)
 
 // Prepend the title as an H1 node directly on the parsed document
 /* if (page.value && Array.isArray(page.value.nodes)) {
@@ -170,17 +152,20 @@ function joinPath(base: string, rel: string) {
   return out.join('/')
 }
 
+// The three collections repeat the same folder names, so every stem is keyed with its collection
 const wikiIndex = (() => {
   const byStem = new Map<string, string>()
   const byName = new Map<string, { stem: string; path: string }[]>()
   const walk = (items: NavigationItem[] = []) => {
     for (const i of items) {
-      if (i.stem && i.page !== false) {
-        const parts = i.stem.split('/')
-        byStem.set(norm(i.stem), i.path)
+      const itemKind = kindOfPath(i.path)
+      if (i.stem && i.page !== false && itemKind) {
+        const stem = `${itemKind}/${i.stem}`
+        const parts = stem.split('/')
+        byStem.set(norm(stem), i.path)
         byStem.set(norm(parts.map(stripPrefix).join('/')), i.path)
         for (const key of new Set([norm(parts.at(-1)!), norm(stripPrefix(parts.at(-1)!))]))
-          byName.set(key, [...(byName.get(key) ?? []), { stem: i.stem, path: i.path }])
+          byName.set(key, [...(byName.get(key) ?? []), { stem, path: i.path }])
       }
       walk(i.children)
     }
@@ -191,19 +176,21 @@ const wikiIndex = (() => {
 
 function resolveWikiTarget(target: string): string | null {
   const raw = safeDecode(target).replace(/\.md$/i, '').trim()
-  const stem = page.value!.meta.stem as string
+  const stem = `${kind}/${page.value!.meta.stem}`
 
   if (raw.includes('/')) {
     const dir = stem.split('/').slice(0, -1).join('/')
-    for (const c of [joinPath(dir, raw), joinPath('', raw)]) {
+    // relative to this note, then from content/, then from this collection
+    for (const c of [joinPath(dir, raw), joinPath('', raw), joinPath(kind, raw)]) {
       const hit = wikiIndex.byStem.get(norm(c))
       if (hit) return hit
     }
   }
 
   const cands = wikiIndex.byName.get(norm(raw.split('/').at(-1)!)) ?? []
-  const top = stem.split('/')[0]
-  return (cands.find((c) => c.stem.split('/')[0] === top) ?? cands[0])?.path ?? null
+  const [, subject] = stem.split('/')
+  const same = cands.filter((c) => c.stem.split('/')[0] === kind)
+  return (same.find((c) => c.stem.split('/')[1] === subject) ?? same[0] ?? cands[0])?.path ?? null
 }
 
 const WIKI = /\[\[([^\]|#]+?)(?:#[^\]|]*)?(?:\|([^\]]*))?\]\]/g
@@ -283,9 +270,7 @@ const rewriteImgs = (nodes: any[]) => {
       const raw = (props.src || props.alt || '').trim()
       if (raw && !/^(https?:)?\/\/|^data:|^\//.test(raw)) {
         const key = `${noteDir}/${decodeURIComponent(raw)}`
-        props.src = isBookPage
-          ? `/api/content/book-media?path=${encodeURIComponent(key)}`
-          : '/media/' + key.split('/').slice(1).map(encodeURIComponent).join('/')
+        props.src = '/media/' + [kind, ...key.split('/').slice(1)].map(encodeURIComponent).join('/')
         // props.src = '/api/content/media/' + key.split('/').map(encodeURIComponent).join('/')
         // This come from /api/content/media/, others related code is still there, including addServeHandler and media()
       }
@@ -514,7 +499,7 @@ useNoteLanding()
     <div class="not-prose mb-4 flex items-center justify-between gap-3">
       <NuxtLink
         class="flex min-w-0 cursor-pointer gap-2 opacity-90"
-        :to="{ path: '/notes', query: { subject: pageTitles[0] } }"
+        :to="{ path: '/notes', query: { kind, subject: pageTitles[0] } }"
       >
         <div class="i-solar:home-2-bold lg:text-xl" />
         <span class="truncate text-sm lg:text-base">
@@ -553,7 +538,7 @@ useNoteLanding()
       </div>
     </div>
 
-    <h1>{{ pageTitles[titleIndex] }}</h1>
+    <h1>{{ noteTitle }}</h1>
 
     <details
       v-if="tocLinks.length"
