@@ -12,6 +12,7 @@ import {
   PaginationRoot,
 } from 'reka-ui'
 import { breakpointsTailwind, useBreakpoints, useResizeObserver, useScroll } from '@vueuse/core'
+import KindMenu from '~/components/notes/KindMenu.vue'
 import noteSubject from '~/data/noteSubject.js'
 import type { Kind } from '#shared/utils/kinds'
 const island = getIsland('/notes')!
@@ -321,38 +322,10 @@ watch([selectedKind, selectedSubject, selectedTopic, search, onlyTodo], () => {
   <div class="i-healthicons:medicines-24px hidden"></div>
   <main class="mx-auto pb-4 w-full max-w-6xl px-3 md:px-6">
     <div class="my-4 lg:my-6 space-y-4">
-      <!-- Title + collection switch -->
-      <header class="flex flex-wrap items-center justify-between gap-3">
-        <h1 class="flex items-center gap-2 text-2xl font-bold font-head">
-          <span
-            :class="activeKind.icon"
-            class="text-purple-600 dark:text-island-lilac"
-            aria-hidden="true"
-          />
-          {{ activeKind.label }}
-        </h1>
-        <div
-          role="group"
-          aria-label="Chọn loại ghi chú"
-          class="flex w-full gap-1 rounded-lg border border-purple-300/30 p-1 sm:w-auto"
-        >
-          <button
-            v-for="k in kindTabs"
-            :key="k.id"
-            type="button"
-            class="flex flex-1 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 text-sm transition-colors sm:flex-none"
-            :class="
-              selectedKind === k.id
-                ? 'bg-island-accent text-white'
-                : 'opacity-70 hover:bg-island-accent/15 hover:opacity-100'
-            "
-            :aria-pressed="selectedKind === k.id"
-            @click="pickKind(k.id)"
-          >
-            <span :class="k.icon" aria-hidden="true" />
-            {{ k.label }}
-          </button>
-        </div>
+      <!-- Title: its round icon opens the radial menu that switches collection -->
+      <header class="flex items-center gap-3">
+        <KindMenu :model-value="selectedKind" :items="kindTabs" @update:model-value="pickKind" />
+        <h1 class="text-2xl font-bold font-head">{{ activeKind.label }}</h1>
       </header>
 
       <!-- Search -->
