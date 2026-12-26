@@ -17,8 +17,8 @@
   "dependencies": {
     "@comark/plugin-beautiful-mermaid": "0.11.0",
     "@comark/vue": "0.11.0",
-    "@fontsource-variable/inter": "^5.3.0",
-    "@fontsource-variable/space-grotesk": "^5.3.0",
+    "@fontsource-variable/inter": "^6.0.0",
+    "@fontsource-variable/space-grotesk": "^6.0.0",
     "@formkit/auto-animate": "0.11.0",
     "@giscus/vue": "^3.1.1",
     "@internationalized/date": "^3.12.4",
